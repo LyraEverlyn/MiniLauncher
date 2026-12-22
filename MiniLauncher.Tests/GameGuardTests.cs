@@ -146,9 +146,12 @@ public sealed class GameGuardTests : IDisposable
     [Fact]
     public async Task KillAllCanBeTriggeredExternally()
     {
+        // The game stays alive with a cmd-internal loop (no child process), so nothing trips the foreign-kill
+        // first and the external KillAll reason is the one that sticks.
         using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"),
-            $@"/d /s /c ""{System32}\ping.exe -n 30 127.0.0.1""", strict: false, _output.WriteLine, killOnForeign: true);
+            "/d /c \"for /l %i in (0,0,1) do @rem\"", strict: false, _output.WriteLine, killOnForeign: true);
         await Task.Delay(500);
+        Assert.Null(guard.KillReason);
         guard.KillAll("network host test.evil.com");
         await guard.Completion.WaitAsync(Timeout);
         Assert.Equal("network host test.evil.com", guard.KillReason);
