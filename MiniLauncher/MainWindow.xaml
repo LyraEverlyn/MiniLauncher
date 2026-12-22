@@ -45,6 +45,42 @@
                 <StackPanel Orientation="Horizontal"
                             HorizontalAlignment="Right">
 
+                    <!-- LIVE LOG -->
+                    <Button Content="Nhật ký"
+                            Width="90"
+                            Background="Transparent"
+                            Foreground="White"
+                            BorderThickness="0"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Cursor="Hand"
+                            ToolTip="Mở cửa sổ nhật ký trực tiếp: khiên chặn chương trình, host, hay kill game đều hiện ngay ở đây."
+                            Click="OpenLog_Click">
+
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}">
+                                                <ContentPresenter
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver"
+                                             Value="True">
+                                        <Setter Property="Background"
+                                                Value="#33FFFFFF"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
                     <!-- MINIMIZE -->
                     <Button Content="—"
                             Width="45"

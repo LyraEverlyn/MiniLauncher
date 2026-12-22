@@ -22,6 +22,27 @@ namespace MiniWorldLauncher
         private void Minimize_Click(object sender, RoutedEventArgs e) => this.WindowState = WindowState.Minimized;
         private void Close_Click(object sender, RoutedEventArgs e) => this.Close();
 
+        private LogWindow? _logWindow;
+
+        private void OpenLog_Click(object sender, RoutedEventArgs e) => ShowLogWindow();
+
+        // Opens the live log, or brings it to the front if it is already open.
+        private void ShowLogWindow()
+        {
+            if (_logWindow != null)
+            {
+                if (_logWindow.WindowState == WindowState.Minimized)
+                    _logWindow.WindowState = WindowState.Normal;
+                _logWindow.Activate();
+                return;
+            }
+
+            // Ownerless, so it stays visible on its own while the launcher window hides during play.
+            _logWindow = new LogWindow();
+            _logWindow.Closed += (_, _) => _logWindow = null;
+            _logWindow.Show();
+        }
+
 
 
         private async void LaunchButton_Click(object sender, RoutedEventArgs e)
@@ -117,6 +138,9 @@ namespace MiniWorldLauncher
 
                     // The strict firewall is off until the player turns it on from the tray icon.
                     tray = new FirewallTray(GameGuard.FindGameExecutables(exeDir), proxy, WriteGuardLog);
+
+                    // Show the live log so the player can watch what the guard blocks while playing.
+                    ShowLogWindow();
 
                     // The launcher stays in the background to guard the game until it exits.
                     this.Hide();

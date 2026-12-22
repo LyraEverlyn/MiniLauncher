@@ -13,9 +13,23 @@ File.Copy(system, game);
 File.Copy(system, bystander);
 int failures = 0;
 
+// Mirror the test output into the launcher's guard.log so the live log window shows it in real time.
+string logPath = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "guard.log");
+void Tee(string msg)
+{
+    Console.WriteLine(msg);
+    try
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+        File.AppendAllText(logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [SELFTEST] {msg}{Environment.NewLine}");
+    }
+    catch { }
+}
+
 void Check(string what, bool ok)
 {
-    Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}");
+    Tee($"{(ok ? "PASS" : "FAIL")}  {what}");
     if (!ok) failures++;
 }
 
@@ -49,7 +63,7 @@ try
         Check("on: game reaches loopback", Reaches(game, $"http://127.0.0.1:{((System.Net.IPEndPoint)listener.LocalEndpoint).Port}/"));
         Check("on: another program is not affected", Reaches(bystander, $"https://{Other}/"));
         await Task.Delay(1500);
-        foreach (string entry in blocked.Distinct()) Console.WriteLine($"      reported: {entry}");
+        foreach (string entry in blocked.Distinct()) Tee($"STRICT BLOCKED {entry}");
         Check("on: the blocked TCP connection was reported", blocked.Any(b => b.StartsWith($"tcp {Other}:443")));
         Check("on: the blocked UDP packet was reported", blocked.Any(b => b.StartsWith($"udp {Other}:69")));
         Check("on: helper still running", !lost);
@@ -60,5 +74,5 @@ catch (OperationCanceledException) { Check("administrator prompt accepted", fals
 catch (Exception ex) { Check($"firewall started ({ex.Message})", false); }
 finally { Directory.Delete(dir, true); }
 
-Console.WriteLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
+Tee(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
 return failures;
