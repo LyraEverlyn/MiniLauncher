@@ -130,6 +130,31 @@ public sealed class GameGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task KillSwitchForceClosesTheWholeGameOnAForeignProcess()
+    {
+        var watch = Stopwatch.StartNew();
+        // The game would otherwise keep pinging for 30s; the kill switch must end it when it spawns PowerShell.
+        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"),
+            $@"/d /s /c ""{PowerShell} -NoProfile -Command exit & {System32}\ping.exe -n 30 127.0.0.1""",
+            strict: false, _output.WriteLine, killOnForeign: true);
+        var blocked = await guard.Completion.WaitAsync(Timeout);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "game was not force-closed promptly");
+        Assert.NotNull(guard.KillReason);
+        Assert.Contains("powershell", guard.KillReason!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task KillAllCanBeTriggeredExternally()
+    {
+        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"),
+            $@"/d /s /c ""{System32}\ping.exe -n 30 127.0.0.1""", strict: false, _output.WriteLine, killOnForeign: true);
+        await Task.Delay(500);
+        guard.KillAll("network host test.evil.com");
+        await guard.Completion.WaitAsync(Timeout);
+        Assert.Equal("network host test.evil.com", guard.KillReason);
+    }
+
+    [Fact]
     public async Task DisposingTheGuardClosesTheGame()
     {
         // An endless loop rather than /k, which exits at once when there is no console input, as on CI.
