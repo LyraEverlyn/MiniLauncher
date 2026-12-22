@@ -85,20 +85,64 @@ namespace MiniWorldLauncher
                 string arguments = $"parenthwnd={parentHwnd}&baseinfo={finalBaseInfo}";
 
                 bool strict = StrictGuardCheckBox.IsChecked == true;
-                WriteGuardLog($"Game started, strict={strict}");
-                using var guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog);
+                bool netFilter = NetFilterCheckBox.IsChecked == true;
+                bool killSwitch = KillSwitchCheckBox.IsChecked == true;
 
-                // The launcher stays in the background to guard the game until it exits.
-                this.Hide();
-                var blocked = await guard.Completion;
-                WriteGuardLog($"Game exited, {blocked.Count} blocked");
-
-                if (blocked.Count > 0)
+                GameProxy? proxy = null;
+                FileDropWatchdog? dropWatchdog = null;
+                GameGuard? guard = null;
+                try
                 {
-                    var lines = blocked.GroupBy(path => path, StringComparer.OrdinalIgnoreCase)
-                                       .Select(group => $"{group.Key} (x{group.Count()})");
-                    MessageBox.Show($"The game tried to start these programs and they were blocked:\n\n{string.Join("\n", lines)}\n\nLog: {GuardLogPath}",
-                                    "MiniLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    // Start the local filtering proxy and point the game's network at it. Done before the game
+                    // process is created so the child inherits the proxy environment variables. In kill-switch
+                    // mode a blocked host force-closes the game.
+                    if (netFilter)
+                    {
+                        proxy = new GameProxy(HostFilter.Default(), WriteGuardLog,
+                            onBlocked: host => guard?.KillAll($"game tried to reach a blocked host: {host}"));
+                        string address = $"http://127.0.0.1:{proxy.Port}";
+                        foreach (string name in new[] { "http_proxy", "https_proxy", "all_proxy",
+                                                        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" })
+                            Environment.SetEnvironmentVariable(name, address);
+                        WriteGuardLog($"Network filter on, proxy {address}");
+                    }
+
+                    WriteGuardLog($"Game started, strict={strict}, netFilter={netFilter}, killSwitch={killSwitch}");
+                    guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog, killOnForeign: killSwitch);
+
+                    // In kill-switch mode, a dropped executable in the game folder also force-closes the game.
+                    if (killSwitch)
+                        dropWatchdog = new FileDropWatchdog(exeDir, reason => guard.KillAll(reason));
+
+                    // The launcher stays in the background to guard the game until it exits.
+                    this.Hide();
+                    var blocked = await guard.Completion;
+
+                    var blockedHosts = proxy?.BlockedHosts ?? [];
+                    WriteGuardLog($"Game exited, kill={guard.KillReason ?? "(none)"}, {blocked.Count} programs blocked, " +
+                        $"{blockedHosts.Count} hosts blocked, proxy saw {proxy?.ConnectionCount ?? 0} connections");
+
+                    if (guard.KillReason != null || blocked.Count > 0 || blockedHosts.Count > 0)
+                    {
+                        var parts = new System.Collections.Generic.List<string>();
+                        if (guard.KillReason != null)
+                            parts.Add($"The game was force-closed because {guard.KillReason}.");
+                        if (blocked.Count > 0)
+                            parts.Add("Programs the game tried to start (blocked):\n" + string.Join("\n",
+                                blocked.GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
+                                       .Select(g => $"  {g.Key} (x{g.Count()})")));
+                        if (blockedHosts.Count > 0)
+                            parts.Add("Network hosts the game tried to reach (blocked):\n" +
+                                string.Join("\n", blockedHosts.Select(h => $"  {h}")));
+                        MessageBox.Show($"{string.Join("\n\n", parts)}\n\nLog: {GuardLogPath}",
+                                        "MiniLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                }
+                finally
+                {
+                    dropWatchdog?.Dispose();
+                    guard?.Dispose();
+                    proxy?.Dispose();
                 }
                 Application.Current.Shutdown();
             }

@@ -1,0 +1,72 @@
+using System.Collections.Immutable;
+
+namespace MiniLauncher.Services
+{
+    /// <summary>
+    /// Decides whether the game may connect to a host. Two modes:
+    /// <list type="bullet">
+    /// <item>Denylist (default): allow everything except known code- and paste-hosting sites. This is where
+    /// the observed RCE payload is fetched from (a GitHub gist), and the game never needs them, so blocking
+    /// them stops the second-stage download without breaking the game.</item>
+    /// <item>Allowlist (strict): allow only the official Mini World servers and block everything else. Stronger,
+    /// but it needs the full list of domains the game legitimately uses, so it is opt-in.</item>
+    /// </list>
+    /// A rule matches a host when the host equals it or ends with "." + rule, so "gist.githubusercontent.com"
+    /// is covered by the rule "githubusercontent.com".
+    /// </summary>
+    public sealed class HostFilter
+    {
+        // Code, paste and generic file-drop hosts an attacker uses to serve a payload. The game uses none of them.
+        public static readonly ImmutableArray<string> DefaultBlockedHosts =
+        [
+            "githubusercontent.com", "github.com", "github.io", "githubassets.com",
+            "gitlab.com", "gitlab.io", "bitbucket.org", "bitbucket.io",
+            "pastebin.com", "paste.ee", "hastebin.com", "hasteb.in", "ghostbin.com", "ghostbin.co",
+            "rentry.co", "rentry.org", "termbin.com", "ix.io", "0x0.st", "dpaste.com", "dpaste.org",
+            "controlc.com", "paste.mozilla.org", "privatebin.net", "pasted.co", "justpaste.it",
+            "gitea.com", "codeberg.org", "sourcehut.org", "sr.ht", "glot.io", "repl.it", "replit.com",
+            "cdn.discordapp.com", "media.discordapp.net", "discord.com",
+            "transfer.sh", "anonfiles.com", "pixeldrain.com", "file.io", "gofile.io", "catbox.moe",
+            "litterbox.catbox.moe", "tmpfiles.org", "oshi.at", "temp.sh", "filebin.net",
+            "ngrok.io", "ngrok-free.app", "trycloudflare.com", "serveo.net", "localhost.run",
+            "raw.githack.com", "rawcdn.githack.com", "jsdelivr.net", "statically.io", "gitcdn.link",
+        ];
+
+        private readonly ImmutableHashSet<string> _hosts;
+        private readonly bool _allowlist;
+
+        public HostFilter(IEnumerable<string> hosts, bool allowlist)
+        {
+            _hosts = hosts.Select(h => h.Trim().ToLowerInvariant().TrimEnd('.'))
+                          .Where(h => h.Length > 0)
+                          .ToImmutableHashSet();
+            _allowlist = allowlist;
+        }
+
+        /// <summary>The default: block the known payload-hosting sites, allow the rest.</summary>
+        public static HostFilter Default() => new(DefaultBlockedHosts, allowlist: false);
+
+        public bool IsAllowed(string host)
+        {
+            host = host.Trim().ToLowerInvariant().TrimEnd('.');
+            // A bracketed IPv6 literal or an IP never matches a domain rule; strip the brackets so an IPv6
+            // literal compares cleanly.
+            if (host.StartsWith('[') && host.EndsWith(']')) host = host[1..^1];
+            bool listed = Matches(host);
+            // Allowlist: allowed only if listed. Denylist: allowed unless listed.
+            return _allowlist ? listed : !listed;
+        }
+
+        private bool Matches(string host)
+        {
+            if (_hosts.Contains(host)) return true;
+            int dot = host.IndexOf('.');
+            while (dot >= 0)
+            {
+                if (_hosts.Contains(host[(dot + 1)..])) return true;
+                dot = host.IndexOf('.', dot + 1);
+            }
+            return false;
+        }
+    }
+}

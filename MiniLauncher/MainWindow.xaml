@@ -295,7 +295,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- STRICT GUARD -->
+                <!-- GUARD OPTIONS -->
                 <Border HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         Height="42"
@@ -304,15 +304,44 @@
                         Background="#B522173D"
                         CornerRadius="6">
 
-                    <CheckBox x:Name="StrictGuardCheckBox"
-                              Content="Strict guard"
-                              ToolTip="Windows refuses every program the game tries to start. Turn this off if the game does not open or its web pages stay blank."
-                              Foreground="#F0F0F0"
-                              FontSize="14"
-                              FontWeight="SemiBold"
-                              Cursor="Hand"
-                              VerticalAlignment="Center"
-                              VerticalContentAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal"
+                                VerticalAlignment="Center">
+
+                        <CheckBox x:Name="NetFilterCheckBox"
+                                  Content="Block unknown hosts"
+                                  IsChecked="True"
+                                  ToolTip="Routes the game's network through a local filter that blocks downloads from code/paste-hosting sites (where the RCE payload comes from). Does not touch the game process, so there is no ban risk. Turn off if the game cannot connect."
+                                  Foreground="#F0F0F0"
+                                  FontSize="14"
+                                  FontWeight="SemiBold"
+                                  Cursor="Hand"
+                                  VerticalAlignment="Center"
+                                  VerticalContentAlignment="Center"
+                                  Margin="0,0,16,0"/>
+
+                        <CheckBox x:Name="KillSwitchCheckBox"
+                                  Content="Kill on attack"
+                                  IsChecked="True"
+                                  ToolTip="Force-closes the game the moment it shows a sign of an attack: starting another program, reaching a blocked host, or dropping an executable into its folder."
+                                  Foreground="#F0F0F0"
+                                  FontSize="14"
+                                  FontWeight="SemiBold"
+                                  Cursor="Hand"
+                                  VerticalAlignment="Center"
+                                  VerticalContentAlignment="Center"
+                                  Margin="0,0,16,0"/>
+
+                        <CheckBox x:Name="StrictGuardCheckBox"
+                                  Content="Strict guard"
+                                  IsChecked="True"
+                                  ToolTip="Windows refuses every program the game tries to start. Turn this off if the game does not open or its web pages stay blank."
+                                  Foreground="#F0F0F0"
+                                  FontSize="14"
+                                  FontWeight="SemiBold"
+                                  Cursor="Hand"
+                                  VerticalAlignment="Center"
+                                  VerticalContentAlignment="Center"/>
+                    </StackPanel>
                 </Border>
 
                 <!-- START BUTTON -->

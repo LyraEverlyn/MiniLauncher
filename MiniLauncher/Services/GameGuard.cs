@@ -35,6 +35,7 @@ namespace MiniLauncher.Services
         private readonly HashSet<uint> _handled = [];
         private readonly List<string> _blocked = [];
         private readonly Action<string> _log;
+        private readonly bool _killOnForeign;
         private readonly TaskCompletionSource<IReadOnlyList<string>> _completion =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -44,17 +45,28 @@ namespace MiniLauncher.Services
         /// <summary>Completes when the last game process exits, with the paths that were blocked.</summary>
         public Task<IReadOnlyList<string>> Completion => _completion.Task;
 
-        private GameGuard(Action<string> log) => _log = log;
+        /// <summary>Set when the watchdog force-closed the game; names what tripped it.</summary>
+        public string? KillReason { get; private set; }
 
+        private GameGuard(Action<string> log, bool killOnForeign)
+        {
+            _log = log;
+            _killOnForeign = killOnForeign;
+        }
+
+        /// <param name="killOnForeign">
+        /// Watchdog mode: when the game starts any foreign process, force-close the whole game instead of only
+        /// killing that one process. The strongest response to a sign of an attack.
+        /// </param>
         /// <param name="extraAllowed">
         /// Extra executables to treat as the game, in addition to the five known names. The guard self-test
         /// uses this to run an interpreter (e.g. python.exe) as the game so its child processes are what gets
         /// blocked; the real launcher never passes it.
         /// </param>
         public static GameGuard Start(string exePath, string arguments, bool strict, Action<string> log,
-            IEnumerable<string>? extraAllowed = null)
+            bool killOnForeign = false, IEnumerable<string>? extraAllowed = null)
         {
-            var guard = new GameGuard(log);
+            var guard = new GameGuard(log, killOnForeign);
             try
             {
                 exePath = Path.GetFullPath(exePath);
@@ -247,7 +259,29 @@ namespace MiniLauncher.Services
             _handled.Add(pid);
             _blocked.Add(path);
             _log($"BLOCKED {path} (pid {pid})");
+
+            // Watchdog: a foreign process is a sign of an attack — force-close the whole game.
+            if (_killOnForeign) KillAll($"game started a foreign program: {path}");
         }
+
+        /// <summary>
+        /// Force-close the whole game immediately. Safe to call from any thread (the proxy and the file
+        /// watchdog call it). The first reason wins; terminating the job ends every game process at once, and
+        /// the watch loop then completes.
+        /// </summary>
+        public void KillAll(string reason)
+        {
+            lock (_lock)
+            {
+                if (KillReason != null) return;
+                KillReason = reason;
+            }
+            _log($"KILL game: {reason}");
+            var job = _job;
+            if (job != null && !job.IsInvalid) TerminateJobObject(job, 1);
+        }
+
+        private readonly object _lock = new();
 
         public void Dispose()
         {
@@ -354,6 +388,10 @@ namespace MiniLauncher.Services
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern SafeFileHandle CreateJobObjectW(IntPtr attributes, string? name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern SafeFileHandle CreateIoCompletionPort(IntPtr file, IntPtr existingPort, UIntPtr key, uint threads);
