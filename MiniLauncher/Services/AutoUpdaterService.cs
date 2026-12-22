@@ -12,7 +12,7 @@ namespace MiniLauncher.Services
 {
     public static class AutoUpdaterService
     {
-        private const string GithubRepo = "Lyra-Everlyn/MiniLauncher";
+        private const string GithubRepo = "LyraEverlyn/MiniLauncher";
         private static readonly string CurrentVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
 
         public static async Task CheckAndApplyUpdateAsync()

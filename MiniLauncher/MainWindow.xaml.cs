@@ -1,6 +1,5 @@
 ﻿using MiniLauncher.Services;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,7 +24,7 @@ namespace MiniWorldLauncher
 
 
 
-        private void LaunchButton_Click(object sender, RoutedEventArgs e)
+        private async void LaunchButton_Click(object sender, RoutedEventArgs e)
         {
             string apiId = "410";
             if (ApiIdComboBox.SelectedItem is ComboBoxItem selectedItem)
@@ -34,7 +33,23 @@ namespace MiniWorldLauncher
             string deviceId = "WIN" + GenerateHex(16);
             string parentHwnd = "0";
 
-            LaunchGame(deviceId, parentHwnd, apiId);
+            LaunchButton.IsEnabled = false;
+            await LaunchGameAsync(deviceId, parentHwnd, apiId);
+            LaunchButton.IsEnabled = true;
+        }
+
+        private static readonly string GuardLogPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "guard.log");
+
+        private static void WriteGuardLog(string message)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(GuardLogPath)!);
+                File.AppendAllText(GuardLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}{Environment.NewLine}");
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         private string GenerateHex(int bytesCount)
@@ -47,7 +62,7 @@ namespace MiniWorldLauncher
             return Convert.ToHexString(randomBytes).ToLower();
         }
 
-        private void LaunchGame(string deviceId, string parentHwnd, string apiId)
+        private async Task LaunchGameAsync(string deviceId, string parentHwnd, string apiId)
         {
             try
             {
@@ -69,21 +84,27 @@ namespace MiniWorldLauncher
                 string finalBaseInfo = encodedStr.TrimEnd('=') + "*";
                 string arguments = $"parenthwnd={parentHwnd}&baseinfo={finalBaseInfo}";
 
-                ProcessStartInfo startInfo = new ProcessStartInfo
+                bool strict = StrictGuardCheckBox.IsChecked == true;
+                WriteGuardLog($"Game started, strict={strict}");
+                using var guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog);
+
+                // The launcher stays in the background to guard the game until it exits.
+                this.Hide();
+                var blocked = await guard.Completion;
+                WriteGuardLog($"Game exited, {blocked.Count} blocked");
+
+                if (blocked.Count > 0)
                 {
-                    FileName = exePath,
-                    Arguments = arguments,
-                    WorkingDirectory = exeDir,
-                    UseShellExecute = false
-                };
-
-                Process.Start(startInfo);
-
-                this.WindowState = WindowState.Minimized;
+                    var lines = blocked.GroupBy(path => path, StringComparer.OrdinalIgnoreCase)
+                                       .Select(group => $"{group.Key} (x{group.Count()})");
+                    MessageBox.Show($"The game tried to start these programs and they were blocked:\n\n{string.Join("\n", lines)}\n\nLog: {GuardLogPath}",
+                                    "MiniLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
                 Application.Current.Shutdown();
             }
             catch (Exception ex)
             {
+                this.Show();
                 MessageBox.Show($"An error occurred while launching the game:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
