@@ -3,9 +3,9 @@ AppId={{9A8B7C6D-5E4F-3A2B-1C0D-E9F8A7B6C5D4}
 AppName=MiniLauncher
 AppVersion=1.0.0
 AppPublisher=Lyra Everlyn
-AppPublisherURL=https://github.com/Lyra-Everlyn/MiniLauncher
-AppSupportURL=https://github.com/Lyra-Everlyn/MiniLauncher/issues
-AppUpdatesURL=https://github.com/Lyra-Everlyn/MiniLauncher/releases
+AppPublisherURL=https://github.com/LyraEverlyn/MiniLauncher
+AppSupportURL=https://github.com/LyraEverlyn/MiniLauncher/issues
+AppUpdatesURL=https://github.com/LyraEverlyn/MiniLauncher/releases
 DefaultDirName={autopf}\MiniLauncher
 DefaultGroupName=MiniLauncher
 
