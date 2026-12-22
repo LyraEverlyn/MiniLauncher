@@ -295,6 +295,26 @@
                     </StackPanel>
                 </Border>
 
+                <!-- STRICT GUARD -->
+                <Border HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Height="42"
+                        Margin="0,0,216,0"
+                        Padding="14,0"
+                        Background="#B522173D"
+                        CornerRadius="6">
+
+                    <CheckBox x:Name="StrictGuardCheckBox"
+                              Content="Strict guard"
+                              ToolTip="Windows refuses every program the game tries to start. Turn this off if the game does not open or its web pages stay blank."
+                              Foreground="#F0F0F0"
+                              FontSize="14"
+                              FontWeight="SemiBold"
+                              Cursor="Hand"
+                              VerticalAlignment="Center"
+                              VerticalContentAlignment="Center"/>
+                </Border>
+
                 <!-- START BUTTON -->
                 <Button x:Name="LaunchButton"
                         Content="START"
