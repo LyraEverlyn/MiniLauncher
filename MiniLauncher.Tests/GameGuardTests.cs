@@ -120,7 +120,8 @@ public sealed class GameGuardTests : IDisposable
     [Fact]
     public async Task DisposingTheGuardClosesTheGame()
     {
-        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"), "/d /k", false, _output.WriteLine);
+        // An endless loop rather than /k, which exits at once when there is no console input, as on CI.
+        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"), "/d /c \"for /l %i in (0,0,1) do @rem\"", false, _output.WriteLine);
         await Task.Delay(500);
         Process game = Assert.Single(Process.GetProcessesByName("MiniGameApp"), p => p.MainModule?.FileName == PathOf("MiniGameApp.exe"));
         guard.Dispose();
