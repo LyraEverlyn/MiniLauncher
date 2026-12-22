@@ -34,11 +34,18 @@ namespace MiniLauncher.Services
             "119.29.0.0/16",    // Tencent DNSPod (119.29.29.98 = the game's resolver)
             "139.199.0.0/16",   // Tencent Cloud (observed 139.199.5.123)
             "43.174.0.0/16",    // Tencent Cloud (observed 43.174.218.12)
+            "43.175.0.0/16",    // Tencent Cloud: the login gateway moves between this and 43.174 (observed 43.175.224.38:4004)
             "101.44.0.0/16",    // observed 101.44.163.69
+            "190.92.212.0/23",  // Huawei Cloud Singapore: lobby server (190.92.213.31:19702), next to update.miniworldgame.com
             "120.24.0.0/16",    // hardcoded in game scripts
             "211.159.0.0/16",
             "121.37.0.0/16",
             "124.70.0.0/16",
+            // Overseas login and lobby servers (Alibaba Cloud), seen at every login. Single addresses, because
+            // anyone can rent a neighbouring one.
+            "47.252.0.102/32",  // port 8012
+            "47.90.98.11/32",   // port 8001
+            "47.52.231.177/32", // port 8001, used in turn with the one above
         ];
 
         /// <summary>Hostnames resolved to their current IPs each time strict mode is enabled.</summary>
@@ -47,6 +54,16 @@ namespace MiniLauncher.Services
             "www.mini1.cn", "account.mini1.cn", "mini1.cn",
             "www.miniworldgame.com", "miniworldgame.com",
             "www.miniworldplus.com", "miniworldplus.com",
+            // Used at login and in the lobby. acchm is the login gateway, whose address changes between sessions.
+            "acchm.miniworldgame.com", "update.miniworldgame.com", "group.miniworldgame.com",
+            "shequ.miniworldgame.com", "openroom-vnz.miniworldgame.com", "openroom.miniworldgame.com", "openroom-hk.miniworldgame.com",
+            "mwu-api.miniworldgame.com",
+            "mission01.miniworldgame.com", "activities-api.miniworldgame.com", "cdn-mnweb.miniworldgame.com",
+            "logpost1.miniworldgame.com", "logpost2.miniworldgame.com", "hwimage-cdn.mini1.cn",
+            "cs-rentser-hk.miniworldgame.com", "hwshequ.mini1.cn",
+            // Named in the game's own logs.
+            "mwu-api2.miniworldgame.com", "mwu-cdn2.miniworldgame.com", "engine.miniworldgame.com",
+            "update-hot.miniworldgame.com", "ww-hwmdownload.mini1.cn", "hwmdownload.mini1.cn",
         ];
 
         /// <summary>Builds the permitted ranges. <paramref name="resolve"/> lets tests inject resolution.</summary>
@@ -122,5 +139,9 @@ namespace MiniLauncher.Services
             uint mask = prefix == 0 ? 0u : 0xFFFFFFFF << (32 - prefix);
             return new IpRange(IpAllowlist.ToUInt32(address) & mask, mask, prefix);
         }
+
+        /// <summary>CIDR text that <see cref="ParseCidr"/> reads back.</summary>
+        public override string ToString() =>
+            $"{Network >> 24}.{(Network >> 16) & 255}.{(Network >> 8) & 255}.{Network & 255}/{PrefixLength}";
     }
 }

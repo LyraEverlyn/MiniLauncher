@@ -28,6 +28,10 @@ namespace MiniLauncher.Services
             "microminiforwebbrowser.exe",
         ];
 
+        /// <summary>The game's own executables that exist in its folder, as full paths.</summary>
+        public static string[] FindGameExecutables(string gameDir) =>
+            GameExecutables.Select(name => Path.Combine(gameDir, name)).Where(File.Exists).ToArray();
+
         // The game legitimately opens the system web browser for community links (gFunc_openBrowserUrl). Those
         // are not an attack, so when a foreign child is one of these — and it is the real installed browser,
         // not something dropped into the game folder under a browser's name — it is left alone instead of
@@ -109,10 +113,8 @@ namespace MiniLauncher.Services
         // replacing an allowed executable with its own.
         private void LockGameExecutables(string gameDir)
         {
-            foreach (string name in GameExecutables)
+            foreach (string path in FindGameExecutables(gameDir))
             {
-                string path = Path.Combine(gameDir, name);
-                if (!File.Exists(path)) continue;
                 _locks.Add(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
                 _allowed.Add(path);
             }

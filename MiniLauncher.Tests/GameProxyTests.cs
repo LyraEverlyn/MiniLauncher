@@ -146,4 +146,50 @@ public sealed class GameProxyTests
         await Task.Delay(100);
         Assert.True(proxy.ConnectionCount >= 1);
     }
+
+    // What the game sees from an upstream on loopback: "200" when tunnelled, "502" when strict mode refuses it.
+    private static async Task<string> StatusOf(GameProxy proxy, int upstreamPort)
+    {
+        var (client, stream) = await ConnectTo(proxy.Port);
+        using (client)
+        {
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"CONNECT 127.0.0.1:{upstreamPort} HTTP/1.1\r\n\r\n"));
+            return await ReadLine(stream);
+        }
+    }
+
+    [Fact]
+    public async Task StrictRangesLimitTheProxyAndCanBeTurnedOffAgain()
+    {
+        using var upstream = StartUpstream(out int port);
+        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine,
+            onBlocked: _ => Assert.Fail("strict mode must not trip the kill switch"));
+
+        proxy.StrictRanges = [IpRange.ParseCidr("203.0.113.0/24")];
+        Assert.Contains("502", await StatusOf(proxy, port));
+        proxy.StrictRanges = [IpRange.ParseCidr("127.0.0.0/8")];
+        Assert.Contains("200", await StatusOf(proxy, port));
+        proxy.StrictRanges = null;
+        Assert.Contains("200", await StatusOf(proxy, port));
+        Assert.Empty(proxy.BlockedHosts);
+    }
+
+    [Fact]
+    public async Task TurningStrictOnClosesAnOpenConnectionThatIsNotPermitted()
+    {
+        using var upstream = StartUpstream(out int port);
+        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine);
+        var (client, stream) = await ConnectTo(proxy.Port);
+        using (client)
+        {
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"CONNECT 127.0.0.1:{port} HTTP/1.1\r\n\r\n"));
+            await ReadLine(stream);
+            await ReadLine(stream);
+            Assert.Equal("HELLO", await ReadLine(stream));
+
+            proxy.StrictRanges = [IpRange.ParseCidr("203.0.113.0/24")];
+            var end = stream.ReadAsync(new byte[1]).AsTask();
+            Assert.Same(end, await Task.WhenAny(end, Task.Delay(TimeSpan.FromSeconds(5))));
+        }
+    }
 }

@@ -91,6 +91,7 @@ namespace MiniWorldLauncher
                 GameProxy? proxy = null;
                 FileDropWatchdog? dropWatchdog = null;
                 GameGuard? guard = null;
+                FirewallTray? tray = null;
                 try
                 {
                     // Start the local filtering proxy and point the game's network at it. Done before the game
@@ -113,6 +114,9 @@ namespace MiniWorldLauncher
                     // In kill-switch mode, a dropped executable in the game folder also force-closes the game.
                     if (killSwitch)
                         dropWatchdog = new FileDropWatchdog(exeDir, reason => guard.KillAll(reason));
+
+                    // The strict firewall is off until the player turns it on from the tray icon.
+                    tray = new FirewallTray(GameGuard.FindGameExecutables(exeDir), proxy, WriteGuardLog);
 
                     // The launcher stays in the background to guard the game until it exits.
                     this.Hide();
@@ -140,6 +144,7 @@ namespace MiniWorldLauncher
                 }
                 finally
                 {
+                    tray?.Dispose();
                     dropWatchdog?.Dispose();
                     guard?.Dispose();
                     proxy?.Dispose();
