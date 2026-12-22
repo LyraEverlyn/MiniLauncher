@@ -262,6 +262,20 @@ local function denied()
   return nil, "blocked by AntiRce"
 end
 
+-- Chặn việc biên dịch chuỗi thành mã. Payload thật (xem lua/README.md) dùng chính
+-- ns_http.func.rpc_string_raw(url, cb) roi goi loadstring(ret)() trong callback cua no,
+-- KHONG di qua safe_string2table, nen phai go loadstring/load/loadfile/dofile thi moi chan duoc.
+--
+-- Cac ham nay bi go hoan toan. Neu game that su can dung chung o cho hop le va bi hong,
+-- dat _G.ANTI_RCE_ALLOW_LOADSTRING = true TRUOC khi nap file nay de bo qua phan nay;
+-- khi do foothold van bi chan boi safe_string2table, va GameGuard cua launcher van chan
+-- viec mo chuong trinh ngoai.
+if not rawget(_G, "ANTI_RCE_ALLOW_LOADSTRING") then
+  for _, name in pairs({ "loadstring", "load", "loadfile", "dofile" }) do
+    if rawget(_G, name) ~= nil then _G[name] = denied end
+  end
+end
+
 local TARGETS = { os = { "execute" }, io = { "popen" }, package = { "loadlib" } }
 for lib, names in pairs(TARGETS) do
   local t = rawget(_G, lib)
