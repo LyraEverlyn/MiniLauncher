@@ -3,10 +3,16 @@ using System.IO;
 namespace MiniLauncher.Services
 {
     /// <summary>
-    /// Watches the game folder for a newly created or renamed executable file. The game ships with its own
-    /// executables and does not drop new ones at runtime, so a new .exe/.dll/.bat/.ps1/etc. appearing is a
-    /// strong sign of an attack (it is what the observed payload does — write and run a program). On a match
-    /// it calls back so the launcher can force-close the game.
+    /// Watches the game folder for two things the game never does on its own, both strong signs of an attack:
+    /// <list type="bullet">
+    /// <item>A new executable file (.exe/.dll/.bat/.ps1/etc.) — what the observed payload does, write and run
+    /// a program.</item>
+    /// <item>One of the loose Lua/script files the game reloads from disk on a later launch without a sandbox
+    /// (dev_hotfix.lua, ai_hotfix.lua, Block_Cfg.lua, debug.test, debug.cmd). These are the spots where an
+    /// attacker can plant code that survives a restart. The game writes an empty dev_hotfix.lua itself, so
+    /// that one only counts once it has content.</item>
+    /// </list>
+    /// On a match it calls back so the launcher can force-close the game and preserve the file for review.
     /// </summary>
     public sealed class FileDropWatchdog : IDisposable
     {
@@ -15,6 +21,17 @@ namespace MiniLauncher.Services
             ".exe", ".dll", ".com", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse",
             ".wsf", ".wsh", ".msi", ".msp", ".hta", ".cpl", ".jar", ".pif", ".reg", ".sys", ".drv",
         };
+
+        // Loose code files the game reloads from disk, unsandboxed, on a later launch. Any of these appearing
+        // is a code-injection signal.
+        private static readonly HashSet<string> InjectionFiles = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "ai_hotfix.lua", "Block_Cfg.lua", "debug.test", "debug.cmd",
+        };
+
+        // The game writes an empty dev_hotfix.lua as part of normal operation, so it is only a signal with
+        // content in it.
+        private const string EmptyWhenBenign = "dev_hotfix.lua";
 
         private readonly FileSystemWatcher _watcher;
         private readonly Action<string> _onDrop;
@@ -27,22 +44,39 @@ namespace MiniLauncher.Services
             _watcher = new FileSystemWatcher(gameDir)
             {
                 IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime
+                             | NotifyFilters.Size | NotifyFilters.LastWrite,
             };
             _watcher.Created += OnChanged;
             _watcher.Renamed += OnChanged;
+            _watcher.Changed += OnChanged;
             _watcher.EnableRaisingEvents = true;
         }
 
         private void OnChanged(object sender, FileSystemEventArgs e)
         {
-            if (!DangerousExtensions.Contains(Path.GetExtension(e.Name ?? ""))) return;
+            string name = Path.GetFileName(e.Name ?? "");
+            string? reason = null;
+            if (DangerousExtensions.Contains(Path.GetExtension(name)))
+                reason = $"an executable was dropped into the game folder: {e.FullPath}";
+            else if (InjectionFiles.Contains(name))
+                reason = $"a code-injection file appeared in the game folder: {e.FullPath}";
+            else if (name.Equals(EmptyWhenBenign, StringComparison.OrdinalIgnoreCase) && HasContent(e.FullPath))
+                reason = $"the hotfix file was given content: {e.FullPath}";
+            if (reason == null) return;
+
             lock (_lock)
             {
                 if (_fired) return;
                 _fired = true;
             }
-            _onDrop($"an executable was dropped into the game folder: {e.FullPath}");
+            _onDrop(reason);
+        }
+
+        private static bool HasContent(string path)
+        {
+            try { return new FileInfo(path).Length > 0; }
+            catch { return false; } // gone or locked — treat as no content rather than fire a false alarm
         }
 
         public void Dispose()

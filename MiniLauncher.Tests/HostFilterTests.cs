@@ -13,6 +13,10 @@ public sealed class HostFilterTests
     [InlineData("cdn.discordapp.com")]
     [InlineData("files.ngrok-free.app")]
     [InlineData("a.b.c.githubusercontent.com")]
+    [InlineData("api.telegram.org")]
+    [InlineData("webhook.site")]
+    [InlineData("canary.discord.com")]
+    [InlineData("random.trycloudflare.com")]
     public void DefaultBlocksPayloadHosts(string host) =>
         Assert.False(HostFilter.Default().IsAllowed(host));
 
@@ -36,6 +40,16 @@ public sealed class HostFilterTests
         Assert.True(filter.IsAllowed("miniwan.com"));
         Assert.False(filter.IsAllowed("gist.githubusercontent.com"));
         Assert.False(filter.IsAllowed("mini1.cn.evil.com"));
+        Assert.False(filter.IsAllowed("example.com"));
+    }
+
+    [Fact]
+    public void OfficialHostsSeedAStrictAllowlistThatPassesTheGameAndBlocksTheRest()
+    {
+        var filter = new HostFilter(HostFilter.OfficialHosts, allowlist: true);
+        Assert.True(filter.IsAllowed("account.mini1.cn"));
+        Assert.True(filter.IsAllowed("www.miniworldgame.com"));
+        Assert.False(filter.IsAllowed("gist.githubusercontent.com"));
         Assert.False(filter.IsAllowed("example.com"));
     }
 

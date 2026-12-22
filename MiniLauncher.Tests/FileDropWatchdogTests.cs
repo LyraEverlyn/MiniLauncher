@@ -49,4 +49,36 @@ public sealed class FileDropWatchdogTests : IDisposable
         });
         Assert.Null(result); // none of these are executables
     }
+
+    [Theory]
+    [InlineData("ai_hotfix.lua")]
+    [InlineData("Block_Cfg.lua")]
+    [InlineData("debug.test")]
+    [InlineData("debug.cmd")]
+    public async Task FiresWhenACodeInjectionFileAppears(string name)
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "data", "http", "ma"));
+        string reason = await WaitForDrop(() =>
+            File.WriteAllText(Path.Combine(_dir, "data", "http", "ma", name), "payload"))
+            ?? throw new Exception("watchdog did not fire");
+        Assert.Contains(name, reason);
+    }
+
+    [Fact]
+    public async Task FiresWhenTheHotfixFileIsGivenContent()
+    {
+        string reason = await WaitForDrop(() =>
+            File.WriteAllText(Path.Combine(_dir, "dev_hotfix.lua"), "os.execute('calc')"))
+            ?? throw new Exception("watchdog did not fire");
+        Assert.Contains("dev_hotfix.lua", reason);
+    }
+
+    [Fact]
+    public async Task IgnoresAnEmptyHotfixFile()
+    {
+        // The game writes an empty dev_hotfix.lua as part of normal operation.
+        var result = await WaitForDrop(() =>
+            File.WriteAllText(Path.Combine(_dir, "dev_hotfix.lua"), ""));
+        Assert.Null(result);
+    }
 }

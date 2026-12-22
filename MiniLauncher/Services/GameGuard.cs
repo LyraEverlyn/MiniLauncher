@@ -28,6 +28,17 @@ namespace MiniLauncher.Services
             "microminiforwebbrowser.exe",
         ];
 
+        // The game legitimately opens the system web browser for community links (gFunc_openBrowserUrl). Those
+        // are not an attack, so when a foreign child is one of these — and it is the real installed browser,
+        // not something dropped into the game folder under a browser's name — it is left alone instead of
+        // force-closing the game. A shell or scripting tool (cmd, powershell, wscript, …) is never on this list,
+        // so it is always treated as an attack.
+        private static readonly string[] BrowserExecutables =
+        [
+            "msedge.exe", "chrome.exe", "firefox.exe", "iexplore.exe",
+            "brave.exe", "opera.exe", "opera_gx.exe", "vivaldi.exe",
+        ];
+
         private const uint SweepIntervalMs = 250;
 
         private readonly HashSet<string> _allowed = new(StringComparer.OrdinalIgnoreCase);
@@ -41,6 +52,7 @@ namespace MiniLauncher.Services
 
         private SafeFileHandle? _job;
         private SafeFileHandle? _port;
+        private string _gameDir = "";
 
         /// <summary>Completes when the last game process exits, with the paths that were blocked.</summary>
         public Task<IReadOnlyList<string>> Completion => _completion.Task;
@@ -71,6 +83,7 @@ namespace MiniLauncher.Services
             {
                 exePath = Path.GetFullPath(exePath);
                 string gameDir = Path.GetDirectoryName(exePath)!;
+                guard._gameDir = gameDir;
                 if (extraAllowed != null)
                     foreach (string path in extraAllowed)
                         guard._allowed.Add(Path.GetFullPath(path));
@@ -254,6 +267,16 @@ namespace MiniLauncher.Services
                 return;
             }
 
+            // The game opening the user's real web browser is a normal community-link action, not an attack.
+            // Only trust a browser that lives outside the game folder, so a payload dropped into the game
+            // folder under a browser's name (e.g. a fake chrome.exe) is still treated as foreign and killed.
+            if (IsRealBrowser(path))
+            {
+                _handled.Add(pid);
+                _log($"allowed browser {path} (pid {pid})");
+                return;
+            }
+
             // Fails when the process is already exiting. If it is not, the next sweep tries again.
             if (!TerminateProcess(process, 1)) return;
             _handled.Add(pid);
@@ -262,6 +285,18 @@ namespace MiniLauncher.Services
 
             // Watchdog: a foreign process is a sign of an attack — force-close the whole game.
             if (_killOnForeign) KillAll($"game started a foreign program: {path}");
+        }
+
+        private bool IsRealBrowser(string path)
+        {
+            string name = Path.GetFileName(path);
+            if (!BrowserExecutables.Any(b => string.Equals(b, name, StringComparison.OrdinalIgnoreCase)))
+                return false;
+            // Reject anything inside the game folder — a trusted browser is installed elsewhere.
+            string full = Path.GetFullPath(path);
+            string root = _gameDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                          + Path.DirectorySeparatorChar;
+            return !full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
