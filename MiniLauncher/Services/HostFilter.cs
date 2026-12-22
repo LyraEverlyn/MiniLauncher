@@ -28,8 +28,21 @@ namespace MiniLauncher.Services
             "cdn.discordapp.com", "media.discordapp.net", "discord.com",
             "transfer.sh", "anonfiles.com", "pixeldrain.com", "file.io", "gofile.io", "catbox.moe",
             "litterbox.catbox.moe", "tmpfiles.org", "oshi.at", "temp.sh", "filebin.net",
-            "ngrok.io", "ngrok-free.app", "trycloudflare.com", "serveo.net", "localhost.run",
+            "ngrok.io", "ngrok-free.app", "ngrok.app", "trycloudflare.com", "serveo.net", "localhost.run",
             "raw.githack.com", "rawcdn.githack.com", "jsdelivr.net", "statically.io", "gitcdn.link",
+            // Exfiltration and command-and-control channels an attacker reaches after code runs.
+            "api.telegram.org", "telegram.org", "webhook.site", "requestbin.com", "pipedream.net",
+            "beeceptor.com", "interactsh.com", "oast.fun", "oast.online", "oast.pro", "burpcollaborator.net",
+            "discordapp.com", "discord.gg", "canary.discord.com", "ptb.discord.com",
+        ];
+
+        // The official Mini World domains read from the decompiled game scripts. Not exhaustive: some roots
+        // (g_http_root, the gate and WebSocket endpoints) are handed to the game by its C++ core at runtime,
+        // so this seeds a strict allowlist but is not guaranteed complete on its own.
+        public static readonly ImmutableArray<string> OfficialHosts =
+        [
+            "mini1.cn", "miniworldgame.com", "miniworldplus.com",
+            "miniaixue.com", "miniworldbox.com", "mini.me",
         ];
 
         private readonly ImmutableHashSet<string> _hosts;
