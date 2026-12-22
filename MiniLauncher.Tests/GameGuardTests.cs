@@ -117,6 +117,18 @@ public sealed class GameGuardTests : IDisposable
         Assert.False(File.Exists(PathOf("marker.txt")));
     }
 
+    // The self-test harness (tools/GuardSelfTest) runs an interpreter as the game via extraAllowed.
+    [Fact]
+    public async Task ExtraAllowedExecutableRunsAsTheGameAndItsChildIsBlocked()
+    {
+        string host = Path.Combine(System32, "cmd.exe");
+        using var guard = GameGuard.Start(host,
+            $"/d /s /c \"{PowerShell} -NoProfile -Command Set-Content marker.txt x\"",
+            false, _output.WriteLine, extraAllowed: new[] { host });
+        var blocked = await guard.Completion.WaitAsync(Timeout);
+        Assert.Equal(PowerShell, Assert.Single(blocked), ignoreCase: true);
+    }
+
     [Fact]
     public async Task DisposingTheGuardClosesTheGame()
     {
