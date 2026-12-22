@@ -12,6 +12,7 @@
     <Compile Include="..\MiniLauncher\Services\GameProxy.cs" Link="GameProxy.cs" />
     <Compile Include="..\MiniLauncher\Services\HostFilter.cs" Link="HostFilter.cs" />
     <Compile Include="..\MiniLauncher\Services\FileDropWatchdog.cs" Link="FileDropWatchdog.cs" />
+    <Compile Include="..\MiniLauncher\Services\IpAllowlist.cs" Link="IpAllowlist.cs" />
   </ItemGroup>
 
   <ItemGroup>
