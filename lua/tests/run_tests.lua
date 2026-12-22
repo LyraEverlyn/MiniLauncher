@@ -19,6 +19,8 @@ pcall(safe_string2table, "{pwn()}")
 check("baseline: payload runs without the patch", HIT)
 
 local bytecode = string.dump(function() pwn() end)
+-- The patch neutralizes loadstring, so capture the real one for building expected values below.
+local realLoadstring = loadstring
 dofile("lua/anti_rce.lua")
 
 local function same(a, b)
@@ -59,7 +61,7 @@ local legit = {
   "{a='\\' , b=pwn() , c='}", "{\"a\",\"b\"}", "{'Xin ch\195\160o'}",
 }
 for _, text in ipairs(legit) do
-  local expected = assert(loadstring("return " .. text))()
+  local expected = assert(realLoadstring("return " .. text))()
   check("legit " .. text:gsub("%c", "?"), same(safe_string2table(text), expected))
 end
 
@@ -75,6 +77,25 @@ check("os.execute removed", os.execute("exit 0") == nil)
 check("io.popen removed", io.popen("echo x") == nil)
 check("package.loadlib removed", package.loadlib("x", "y") == nil)
 for k, v in pairs(_G) do check("original not reachable via _G." .. tostring(k), v ~= vulnerable) end
+
+-- The real payload: ns_http.func.rpc_string_raw(url, callback) hands the raw HTTP body to the
+-- attacker's own callback, which does loadstring(ret)(). This never touches safe_string2table, so
+-- loadstring/load/loadfile/dofile must be neutralized for it to fail.
+check("loadstring removed", loadstring("return 1") == nil)
+check("load removed", load(function() return "return 1" end) == nil)
+check("loadfile removed", loadfile("/etc/hostname") == nil)
+check("dofile removed", dofile("/etc/hostname") == nil)
+
+do
+  HIT = false
+  -- The callback exactly as in the screenshot; onUrlCallBack delivers the body as the first arg.
+  local attacker_callback = function(ret) local f = loadstring(ret); if f then f() end end
+  local gist_body = "pwn()"
+  -- rpc_string_raw does not compile anything itself; its callback does. pcall around the whole
+  -- thing because, with loadstring gone, loadstring(ret) returns nil and calling it would error.
+  pcall(attacker_callback, gist_body)
+  check("gist -> loadstring payload does not execute", not HIT)
+end
 
 local big = "{" .. ("1,"):rep(2 ^ 20 - 5) .. "}"
 local started = os.clock()
