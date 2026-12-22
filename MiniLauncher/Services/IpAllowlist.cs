@@ -46,6 +46,14 @@ namespace MiniLauncher.Services
             "47.252.0.102/32",  // port 8012
             "47.90.98.11/32",   // port 8001
             "47.52.231.177/32", // port 8001, used in turn with the one above
+            // The social-lobby / openroom room-list API, reached by raw IP (no hostname) on :8080 through the
+            // local proxy each time the interactive lobby opens. The game is handed this address by a gate
+            // response rather than by DNS, so no OfficialHostname covers it; with strict mode on, the proxy
+            // refused it and the whole social lobby (and "create room") failed to load. Scloud Singapore, the
+            // same provider the game rents for its openroom servers. Kept as a single address — its neighbours
+            // are rented by anyone — so if the lobby is refused again with a different 165.154.193.x address,
+            // read it from the log and add that one too.
+            "165.154.193.156/32",
         ];
 
         /// <summary>Hostnames resolved to their current IPs each time strict mode is enabled.</summary>
@@ -64,6 +72,16 @@ namespace MiniLauncher.Services
             // Named in the game's own logs.
             "mwu-api2.miniworldgame.com", "mwu-cdn2.miniworldgame.com", "engine.miniworldgame.com",
             "update-hot.miniworldgame.com", "ww-hwmdownload.mini1.cn", "hwmdownload.mini1.cn",
+            // Social-lobby, room-assignment and map servers the game connects to directly. Resolved here so the
+            // firewall holds their current IPs the moment strict mode is turned on, before the game warms up its
+            // own DNS — that gap is what refused the lobby/friend server (183.87.99.86) and the lobby node
+            // (190.92.213.31) in the first seconds of early strict sessions.
+            "friend.miniworldgame.com",
+            "cs-gsmgr-hk.miniworldgame.com", "cs-gsmgr-sg.miniworldgame.com",
+            "cs-rentser-sg.miniworldgame.com", "cs-resshop-hk.miniworldgame.com",
+            "openroom-sg.miniworldgame.com",
+            "credit-api.mini1.cn", "map0.mini1.cn", "map1.mini1.cn", "shequ.mini1.cn", "operate.mini1.cn",
+            "openroom.mini1.cn", "friend.mini1.cn", "hwopenroom.mini1.cn", "hwfriend.mini1.cn", "hwmail.mini1.cn",
         ];
 
         /// <summary>Builds the permitted ranges. <paramref name="resolve"/> lets tests inject resolution.</summary>

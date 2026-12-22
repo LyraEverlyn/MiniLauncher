@@ -59,7 +59,22 @@ internal static class Program
         return 0;
     }
 
-    private static void Log(string message) => Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] {message}");
+    private static readonly string GuardLogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "guard.log");
+
+    // Print to the console and mirror into the launcher's guard.log, so the launcher's live log window
+    // shows the guard's blocks in real time during this test.
+    private static void Log(string message)
+    {
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] {message}");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(GuardLogPath)!);
+            File.AppendAllText(GuardLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [SELFTEST] {message}{Environment.NewLine}");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 
     private static string Quote(string value) =>
         value.Contains(' ') && !value.StartsWith('"') ? $"\"{value}\"" : value;
