@@ -48,6 +48,15 @@ namespace MiniWorldLauncher
 
         private void OnLogScrolled(object sender, ScrollChangedEventArgs e)
         {
+            if (e.ExtentHeightChange != 0)
+            {
+                // The content grew (a new line was appended). Don't treat that as the user scrolling away;
+                // if we were pinned to the bottom, stay pinned.
+                if (_follow) LogBox.ScrollToEnd();
+                return;
+            }
+
+            // A real scroll (user or viewport): follow only while at/near the bottom.
             _follow = e.ViewportHeight <= 0
                       || e.VerticalOffset >= e.ExtentHeight - e.ViewportHeight - 4;
         }
