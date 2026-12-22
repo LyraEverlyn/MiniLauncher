@@ -46,13 +46,22 @@ namespace MiniLauncher.Services
 
         private GameGuard(Action<string> log) => _log = log;
 
-        public static GameGuard Start(string exePath, string arguments, bool strict, Action<string> log)
+        /// <param name="extraAllowed">
+        /// Extra executables to treat as the game, in addition to the five known names. The guard self-test
+        /// uses this to run an interpreter (e.g. python.exe) as the game so its child processes are what gets
+        /// blocked; the real launcher never passes it.
+        /// </param>
+        public static GameGuard Start(string exePath, string arguments, bool strict, Action<string> log,
+            IEnumerable<string>? extraAllowed = null)
         {
             var guard = new GameGuard(log);
             try
             {
                 exePath = Path.GetFullPath(exePath);
                 string gameDir = Path.GetDirectoryName(exePath)!;
+                if (extraAllowed != null)
+                    foreach (string path in extraAllowed)
+                        guard._allowed.Add(Path.GetFullPath(path));
                 guard.LockGameExecutables(gameDir);
                 guard.CreateJob();
                 guard.CreateGameProcess(exePath, arguments, gameDir, strict);
