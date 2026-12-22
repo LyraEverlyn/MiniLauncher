@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace MiniWorldLauncher
@@ -22,6 +23,7 @@ namespace MiniWorldLauncher
 
         private readonly DispatcherTimer _timer;
         private long _offset;
+        private bool _follow = true; // keep pinned to the newest line unless the user scrolls up
 
         public LogWindow()
         {
@@ -30,12 +32,24 @@ namespace MiniWorldLauncher
             // Show the tail that already exists, then follow new lines from the end of the file.
             LoadExistingTail();
 
+            // Track whether the view is at the bottom, so new lines only pull it down while it already is.
+            LogBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnLogScrolled));
+
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
             _timer.Tick += (_, _) => Pump();
             _timer.Start();
 
+            // The text box is not laid out yet in the constructor, so pin to the end once the window renders.
+            Loaded += (_, _) => { LogBox.ScrollToEnd(); _follow = true; };
+
             Closed += (_, _) => _timer.Stop();
             UpdateStatus();
+        }
+
+        private void OnLogScrolled(object sender, ScrollChangedEventArgs e)
+        {
+            _follow = e.ViewportHeight <= 0
+                      || e.VerticalOffset >= e.ExtentHeight - e.ViewportHeight - 4;
         }
 
         private void LoadExistingTail()
@@ -96,15 +110,12 @@ namespace MiniWorldLauncher
 
         private void Append(string text)
         {
-            bool atEnd = LogBox.VerticalOffset >= LogBox.ExtentHeight - LogBox.ViewportHeight - 4
-                         || LogBox.ExtentHeight <= LogBox.ViewportHeight;
-
             LogBox.AppendText(text);
 
             if (LogBox.Text.Length > MaxShownChars)
                 LogBox.Text = LogBox.Text.Substring(LogBox.Text.Length - MaxShownChars);
 
-            if (atEnd) LogBox.ScrollToEnd(); // only auto-scroll if the user was already at the bottom
+            if (_follow) LogBox.ScrollToEnd(); // follow new lines while the user is at the bottom
             UpdateStatus();
         }
 
