@@ -27,3 +27,11 @@ dotnet run --project tools\GuardSelfTest -- --strict C:\Windows\py.exe tools\att
 - O che do mac dinh, mot lenh rat ngan co the kip chay xong truoc khi bi tat; `BLOCKED` van hien vi guard tat no ngay sau do. Che do `--strict` chan ngay tu dau.
 
 So sanh: chay thang `py tools\attack_sim.py` (khong qua guard) thi calc/notepad se that su mo ra - do la luc khong duoc bao ve.
+
+## Kiem tuong lua (FirewallSelfTest)
+
+Dung mot ban sao cua `curl.exe` dong vai game, bat tuong lua that (hien 1 hop UAC), kiem tra rang chi "game" bi chan, chuong trinh khac khong bi anh huong, va tat di la het chan. Khong dung toi game that.
+
+```
+dotnet run --project tools\FirewallSelfTest -- MiniLauncher\bin\Release\net10.0-windows\MiniLauncher.exe
+```

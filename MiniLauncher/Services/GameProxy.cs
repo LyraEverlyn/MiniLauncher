@@ -27,6 +27,10 @@ namespace MiniLauncher.Services
         private readonly CancellationTokenSource _cts = new();
         private readonly HashSet<string> _blocked = [];
         private readonly object _lock = new();
+        private readonly HashSet<string> _strictBlocked = [];
+        private readonly HashSet<string> _seen = [];
+        private readonly Dictionary<TcpClient, string> _upstreams = [];
+        private volatile IReadOnlyList<IpRange>? _strictRanges;
         private int _connections;
 
         public int Port { get; }
@@ -50,6 +54,88 @@ namespace MiniLauncher.Services
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
             _ = AcceptLoopAsync();
+        }
+
+        /// <summary>
+        /// While the strict firewall is on, the ranges the game may reach; null when it is off. The firewall only
+        /// sees the game talking to this proxy on loopback, so the proxy has to apply the same limit itself or it
+        /// would be a way around it. Hosts under the official domains are permitted by name, because their CDN
+        /// addresses change. Setting this closes open connections that are no longer permitted.
+        /// </summary>
+        public IReadOnlyList<IpRange>? StrictRanges
+        {
+            get => _strictRanges;
+            set
+            {
+                _strictRanges = value;
+                if (value == null) return;
+                TcpClient[] drop;
+                lock (_lock)
+                    drop = _upstreams.Where(u => !IsStrictAllowed(value, u.Value, RemoteAddress(u.Key)))
+                                     .Select(u => u.Key).ToArray();
+                foreach (var client in drop) client.Dispose();
+            }
+        }
+
+        private static readonly HostFilter Official = new(HostFilter.OfficialHosts, allowlist: true);
+
+        private static bool IsStrictAllowed(IReadOnlyList<IpRange> ranges, string host, IPAddress? address)
+        {
+            if (Official.IsAllowed(host)) return true;
+            if (address is { IsIPv4MappedToIPv6: true }) address = address.MapToIPv4();
+            return address != null && IpAllowlist.IsAllowed(ranges, address);
+        }
+
+        private static IPAddress? RemoteAddress(TcpClient client)
+        {
+            try { return (client.Client?.RemoteEndPoint as IPEndPoint)?.Address; }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { return null; }
+        }
+
+        /// <summary>Connects to an allowed host, or returns null when it is unreachable or strict mode refuses it.</summary>
+        private async Task<TcpClient?> ConnectUpstreamAsync(string host, int port)
+        {
+            bool isNew;
+            lock (_lock) isNew = _seen.Add($"{host}:{port}");
+            if (isNew) _log($"NET {host}:{port}");
+
+            var upstream = new TcpClient();
+            try
+            {
+                IPAddress[] addresses = await Dns.GetHostAddressesAsync(host.Trim('[', ']'), _cts.Token);
+                if (_strictRanges is { } ranges)
+                {
+                    addresses = addresses.Where(a => IsStrictAllowed(ranges, host, a)).ToArray();
+                    if (addresses.Length == 0)
+                    {
+                        lock (_lock) isNew = _strictBlocked.Add(host);
+                        if (isNew) _log($"STRICT BLOCKED {host}:{port} (proxy)");
+                        upstream.Dispose();
+                        return null;
+                    }
+                }
+                await upstream.ConnectAsync(addresses, port, _cts.Token);
+                upstream.NoDelay = true;
+                lock (_lock) _upstreams[upstream] = host;
+                // Strict mode may have been turned on while this was connecting.
+                if (_strictRanges is { } now && !IsStrictAllowed(now, host, RemoteAddress(upstream)))
+                {
+                    Release(upstream);
+                    return null;
+                }
+                return upstream;
+            }
+            catch
+            {
+                Release(upstream);
+                return null;
+            }
+        }
+
+        private void Release(TcpClient upstream)
+        {
+            lock (_lock) _upstreams.Remove(upstream);
+            upstream.Dispose();
         }
 
         private async Task AcceptLoopAsync()
@@ -104,17 +190,19 @@ namespace MiniLauncher.Services
                 return;
             }
 
-            using var upstream = new TcpClient();
-            try { await upstream.ConnectAsync(host, port, _cts.Token); }
-            catch
+            var upstream = await ConnectUpstreamAsync(host, port);
+            if (upstream == null)
             {
                 await WriteAsync(client, "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
                 return;
             }
 
-            upstream.NoDelay = true;
-            await WriteAsync(client, "HTTP/1.1 200 Connection Established\r\n\r\n");
-            await PumpAsync(client, upstream.GetStream());
+            try
+            {
+                await WriteAsync(client, "HTTP/1.1 200 Connection Established\r\n\r\n");
+                await PumpAsync(client, upstream.GetStream());
+            }
+            finally { Release(upstream); }
         }
 
         // Plain HTTP: proxy form "GET http://host/path HTTP/1.1". Forward the raw request if the host is allowed.
@@ -141,18 +229,20 @@ namespace MiniLauncher.Services
                 return;
             }
 
-            using var upstream = new TcpClient();
-            try { await upstream.ConnectAsync(host, port, _cts.Token); }
-            catch
+            var upstream = await ConnectUpstreamAsync(host, port);
+            if (upstream == null)
             {
                 await WriteAsync(client, "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
                 return;
             }
 
-            upstream.NoDelay = true;
-            var up = upstream.GetStream();
-            await up.WriteAsync(headBytes, _cts.Token); // replay the request bytes already read
-            await PumpAsync(client, up);
+            try
+            {
+                var up = upstream.GetStream();
+                await up.WriteAsync(headBytes, _cts.Token); // replay the request bytes already read
+                await PumpAsync(client, up);
+            }
+            finally { Release(upstream); }
         }
 
         // Read up to the end of the HTTP header block (CRLFCRLF), returning the first line and the raw bytes.

@@ -6,13 +6,21 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>1.1.0</Version>
+    <UseWindowsForms>true</UseWindowsForms>
+    <StartupObject>MiniLauncher.Program</StartupObject>
+    <Version>1.2.0</Version>
     <ApplicationIcon>Assets\Icons\icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <None Remove="Assets\Backgrounds\bg_miniworld_lobby_main.jpg" />
     <None Remove="Assets\Icons\icon.ico" />
+  </ItemGroup>
+
+  <!-- Windows Forms is only used for the tray icon; its names clash with WPF's. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 
   <ItemGroup>
