@@ -12,7 +12,53 @@ namespace MiniWorldLauncher
     public partial class MainWindow : Window
     {
         public MainWindow() { InitializeComponent(); this.Loaded += MainWindow_Loaded; }
-        private async void MainWindow_Loaded(object sender, RoutedEventArgs e) => await AutoUpdaterService.CheckAndApplyUpdateAsync();
+        private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            await AutoUpdaterService.CheckAndApplyUpdateAsync();
+            await VerifyGameFilesAsync();
+        }
+
+        // Checks the game folder against the trusted baseline (if one was captured) and warns if immutable
+        // files were changed, removed, or if a new program/library appeared. Runs in the background and never
+        // blocks the launcher; a game update legitimately trips this, so it is a warning, not a block.
+        private async Task VerifyGameFilesAsync()
+        {
+            try
+            {
+                var manifest = await Task.Run(() => GameManifest.Load());
+                if (manifest == null) return; // no baseline captured yet
+
+                string gameDir = MiniLauncher.Program.GameDir;
+                if (!Directory.Exists(gameDir)) return;
+
+                var report = await Task.Run(() => GameManifest.Verify(gameDir, manifest));
+                if (report.Clean)
+                {
+                    WriteGuardLog($"Game-file check OK ({report.Checked} files verified)");
+                    return;
+                }
+
+                WriteGuardLog($"Game-file check: {report.Modified.Count} modified, {report.Missing.Count} missing, " +
+                    $"{report.UnexpectedExecutables.Count} unexpected");
+                foreach (string f in report.Modified) WriteGuardLog("  MODIFIED " + f);
+                foreach (string f in report.Missing) WriteGuardLog("  MISSING " + f);
+                foreach (string f in report.UnexpectedExecutables) WriteGuardLog("  UNEXPECTED " + f);
+
+                static string Section(string title, List<string> items) => items.Count == 0 ? "" :
+                    $"\n\n{title}:\n" + string.Join("\n", items.Take(15).Select(x => "  " + x)) +
+                    (items.Count > 15 ? $"\n  …(+{items.Count - 15} more)" : "");
+
+                MessageBox.Show(
+                    "Some game files differ from the trusted baseline." +
+                    Section("Changed", report.Modified) +
+                    Section("Missing", report.Missing) +
+                    Section("New program/library", report.UnexpectedExecutables) +
+                    "\n\nIf you just updated the game this is expected — you can re-make the baseline. " +
+                    "Otherwise treat it as a warning.",
+                    "MiniLauncher — game file check", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex) { WriteGuardLog($"Game-file check failed: {ex.Message}"); }
+        }
 
 
         private void TopBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -59,19 +105,9 @@ namespace MiniWorldLauncher
             LaunchButton.IsEnabled = true;
         }
 
-        private static readonly string GuardLogPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "guard.log");
+        private static readonly string GuardLogPath = Diagnostics.GuardLogPath;
 
-        private static void WriteGuardLog(string message)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(GuardLogPath)!);
-                File.AppendAllText(GuardLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}{Environment.NewLine}");
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+        private static void WriteGuardLog(string message) => Diagnostics.Log(message);
 
         private string GenerateHex(int bytesCount)
         {
