@@ -14,7 +14,7 @@ public sealed class FileDropWatchdogTests : IDisposable
     private async Task<string?> WaitForDrop(Action create)
     {
         var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var watchdog = new FileDropWatchdog(_dir, reason => tcs.TrySetResult(reason));
+        using var watchdog = new FileDropWatchdog(_dir, (path, reason) => tcs.TrySetResult(reason));
         await Task.Delay(200); // let the watcher arm
         create();
         var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(10)));
@@ -80,5 +80,23 @@ public sealed class FileDropWatchdogTests : IDisposable
         var result = await WaitForDrop(() =>
             File.WriteAllText(Path.Combine(_dir, "dev_hotfix.lua"), ""));
         Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task WatchesASecondFolder()
+    {
+        // The install folder and the per-account data folder are watched together; a drop in either fires.
+        string data = Directory.CreateTempSubdirectory("data").FullName;
+        try
+        {
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var watchdog = new FileDropWatchdog([_dir, data], (path, reason) => tcs.TrySetResult(reason));
+            await Task.Delay(200);
+            File.WriteAllText(Path.Combine(data, "ai_hotfix.lua"), "payload");
+            var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+            Assert.True(done == tcs.Task, "watchdog did not fire for the second folder");
+            Assert.Contains("ai_hotfix.lua", tcs.Task.Result);
+        }
+        finally { try { Directory.Delete(data, true); } catch { } }
     }
 }

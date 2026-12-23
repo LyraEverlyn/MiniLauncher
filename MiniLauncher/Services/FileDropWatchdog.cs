@@ -33,24 +33,37 @@ namespace MiniLauncher.Services
         // content in it.
         private const string EmptyWhenBenign = "dev_hotfix.lua";
 
-        private readonly FileSystemWatcher _watcher;
-        private readonly Action<string> _onDrop;
+        private readonly List<FileSystemWatcher> _watchers = [];
+        private readonly Action<string, string> _onDrop;
         private readonly object _lock = new();
         private bool _fired;
 
-        public FileDropWatchdog(string gameDir, Action<string> onDrop)
+        /// <param name="onDrop">Called with (full path of the dropped file, human reason) on the first match.</param>
+        public FileDropWatchdog(string gameDir, Action<string, string> onDrop) : this([gameDir], onDrop) { }
+
+        /// <summary>
+        /// Watches several folders at once. The game keeps its executables in its install folder but its
+        /// player data (where the loose hotfix/debug/config scripts the main VM reloads actually live) in a
+        /// separate per-account folder, so both must be watched.
+        /// </summary>
+        public FileDropWatchdog(IEnumerable<string> dirs, Action<string, string> onDrop)
         {
             _onDrop = onDrop;
-            _watcher = new FileSystemWatcher(gameDir)
+            foreach (string dir in dirs)
             {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime
-                             | NotifyFilters.Size | NotifyFilters.LastWrite,
-            };
-            _watcher.Created += OnChanged;
-            _watcher.Renamed += OnChanged;
-            _watcher.Changed += OnChanged;
-            _watcher.EnableRaisingEvents = true;
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                var watcher = new FileSystemWatcher(dir)
+                {
+                    IncludeSubdirectories = true,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime
+                                 | NotifyFilters.Size | NotifyFilters.LastWrite,
+                };
+                watcher.Created += OnChanged;
+                watcher.Renamed += OnChanged;
+                watcher.Changed += OnChanged;
+                watcher.EnableRaisingEvents = true;
+                _watchers.Add(watcher);
+            }
         }
 
         private void OnChanged(object sender, FileSystemEventArgs e)
@@ -70,7 +83,7 @@ namespace MiniLauncher.Services
                 if (_fired) return;
                 _fired = true;
             }
-            _onDrop(reason);
+            _onDrop(e.FullPath, reason);
         }
 
         private static bool HasContent(string path)
@@ -81,8 +94,11 @@ namespace MiniLauncher.Services
 
         public void Dispose()
         {
-            _watcher.EnableRaisingEvents = false;
-            _watcher.Dispose();
+            foreach (var watcher in _watchers)
+            {
+                watcher.EnableRaisingEvents = false;
+                watcher.Dispose();
+            }
         }
     }
 }
