@@ -17,6 +17,7 @@
     <Compile Include="..\MiniLauncher\Services\IpAllowlist.cs" Link="IpAllowlist.cs" />
     <Compile Include="..\MiniLauncher\Services\GameFirewall.cs" Link="GameFirewall.cs" />
     <Compile Include="..\MiniLauncher\Services\FirewallHelper.cs" Link="FirewallHelper.cs" />
+    <Compile Include="..\MiniLauncher\Services\DevBridgeWatchdog.cs" Link="DevBridgeWatchdog.cs" />
   </ItemGroup>
 
   <ItemGroup>
