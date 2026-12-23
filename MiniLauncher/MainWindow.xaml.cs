@@ -169,11 +169,21 @@ namespace MiniWorldLauncher
                     WriteGuardLog($"Game started, strict={strict}, netFilter={netFilter}, killSwitch={killSwitch}");
                     guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog, killOnForeign: killSwitch);
 
-                    // In kill-switch mode, a dropped executable in the game folder is quarantined (moved out
-                    // of the game folder so it cannot be run later) and the game is force-closed.
+                    // In kill-switch mode, a dropped executable (or a loose hotfix/debug script) is quarantined
+                    // (moved out of the folder so it cannot be run/reloaded later) and the game is force-closed.
+                    // Watch both the install folder (executables) and the per-account data folders
+                    // (miniworddata410/999 — where the loose scripts the main VM reloads actually live).
                     if (killSwitch)
                     {
-                        dropWatchdog = new FileDropWatchdog(exeDir, (path, reason) =>
+                        var watchDirs = new List<string> { exeDir };
+                        foreach (string id in new[] { "410", "999" })
+                        {
+                            string dataDir = Path.Combine(appDataPath, $"miniworddata{id}");
+                            if (Directory.Exists(dataDir)) watchDirs.Add(dataDir);
+                        }
+                        WriteGuardLog($"Watching for dropped files in: {string.Join(", ", watchDirs)}");
+
+                        dropWatchdog = new FileDropWatchdog(watchDirs, (path, reason) =>
                         {
                             Quarantine.Isolate(path, WriteGuardLog);
                             guard.KillAll(reason);
