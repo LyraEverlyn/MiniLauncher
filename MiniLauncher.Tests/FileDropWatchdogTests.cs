@@ -14,7 +14,7 @@ public sealed class FileDropWatchdogTests : IDisposable
     private async Task<string?> WaitForDrop(Action create)
     {
         var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var watchdog = new FileDropWatchdog(_dir, reason => tcs.TrySetResult(reason));
+        using var watchdog = new FileDropWatchdog(_dir, (path, reason) => tcs.TrySetResult(reason));
         await Task.Delay(200); // let the watcher arm
         create();
         var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(10)));

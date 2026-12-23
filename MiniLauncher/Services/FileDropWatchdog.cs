@@ -34,11 +34,12 @@ namespace MiniLauncher.Services
         private const string EmptyWhenBenign = "dev_hotfix.lua";
 
         private readonly FileSystemWatcher _watcher;
-        private readonly Action<string> _onDrop;
+        private readonly Action<string, string> _onDrop;
         private readonly object _lock = new();
         private bool _fired;
 
-        public FileDropWatchdog(string gameDir, Action<string> onDrop)
+        /// <param name="onDrop">Called with (full path of the dropped file, human reason) on the first match.</param>
+        public FileDropWatchdog(string gameDir, Action<string, string> onDrop)
         {
             _onDrop = onDrop;
             _watcher = new FileSystemWatcher(gameDir)
@@ -70,7 +71,7 @@ namespace MiniLauncher.Services
                 if (_fired) return;
                 _fired = true;
             }
-            _onDrop(reason);
+            _onDrop(e.FullPath, reason);
         }
 
         private static bool HasContent(string path)

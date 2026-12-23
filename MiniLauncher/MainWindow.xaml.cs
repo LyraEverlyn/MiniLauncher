@@ -111,6 +111,7 @@ namespace MiniWorldLauncher
 
                 GameProxy? proxy = null;
                 FileDropWatchdog? dropWatchdog = null;
+                PersistenceWatchdog? persistenceWatchdog = null;
                 GameGuard? guard = null;
                 FirewallTray? tray = null;
                 try
@@ -132,9 +133,26 @@ namespace MiniWorldLauncher
                     WriteGuardLog($"Game started, strict={strict}, netFilter={netFilter}, killSwitch={killSwitch}");
                     guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog, killOnForeign: killSwitch);
 
-                    // In kill-switch mode, a dropped executable in the game folder also force-closes the game.
+                    // In kill-switch mode, a dropped executable in the game folder is quarantined (moved out
+                    // of the game folder so it cannot be run later) and the game is force-closed.
                     if (killSwitch)
-                        dropWatchdog = new FileDropWatchdog(exeDir, reason => guard.KillAll(reason));
+                    {
+                        dropWatchdog = new FileDropWatchdog(exeDir, (path, reason) =>
+                        {
+                            Quarantine.Isolate(path, WriteGuardLog);
+                            guard.KillAll(reason);
+                        });
+
+                        // Also watch the logon-persistence spots outside the game folder. A new program in the
+                        // Startup folder is a clear attack sign (quarantine + force-close); a Run-key change is
+                        // noisier, so it is logged and warned about but does not force-close on its own.
+                        persistenceWatchdog = new PersistenceWatchdog(hit =>
+                        {
+                            WriteGuardLog($"PERSISTENCE: {hit.Reason}");
+                            if (hit.IsFile) Quarantine.Isolate(hit.Target, WriteGuardLog);
+                            if (hit.ForceClose) guard.KillAll(hit.Reason);
+                        }, WriteGuardLog);
+                    }
 
                     // The strict firewall is off until the player turns it on from the tray icon.
                     tray = new FirewallTray(GameGuard.FindGameExecutables(exeDir), proxy, WriteGuardLog);
@@ -170,6 +188,7 @@ namespace MiniWorldLauncher
                 {
                     tray?.Dispose();
                     dropWatchdog?.Dispose();
+                    persistenceWatchdog?.Dispose();
                     guard?.Dispose();
                     proxy?.Dispose();
                 }
