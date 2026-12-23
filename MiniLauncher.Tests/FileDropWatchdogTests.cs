@@ -83,6 +83,31 @@ public sealed class FileDropWatchdogTests : IDisposable
     }
 
     [Fact]
+    public async Task FiresForEachOfSeveralDroppedFiles()
+    {
+        var hits = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var watchdog = new FileDropWatchdog([_dir], (path, _) => hits.Add(Path.GetFileName(path)));
+        await Task.Delay(200);
+        File.WriteAllText(Path.Combine(_dir, "a.exe"), "x");
+        File.WriteAllText(Path.Combine(_dir, "b.dll"), "x");
+        await Task.Delay(1500);
+        Assert.Contains("a.exe", hits);
+        Assert.Contains("b.dll", hits);
+    }
+
+    [Fact]
+    public async Task FiresWhenWinHotfixTxtGetsContentButNotWhileEmpty()
+    {
+        var empty = await WaitForDrop(() => File.WriteAllText(Path.Combine(_dir, "win_hotfix.txt"), ""));
+        Assert.Null(empty); // the game may pre-create it empty
+
+        string reason = await WaitForDrop(() =>
+            File.WriteAllText(Path.Combine(_dir, "win_hotfix.txt"), "payload"))
+            ?? throw new Exception("watchdog did not fire");
+        Assert.Contains("win_hotfix.txt", reason);
+    }
+
+    [Fact]
     public async Task WatchesASecondFolder()
     {
         // The install folder and the per-account data folder are watched together; a drop in either fires.

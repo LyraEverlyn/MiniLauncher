@@ -29,16 +29,19 @@ namespace MiniLauncher.Services
             "ai_hotfix.lua", "Block_Cfg.lua", "debug.test", "debug.cmd",
         };
 
-        // The game writes an empty dev_hotfix.lua as part of normal operation, so it is only a signal with
-        // content in it.
-        private const string EmptyWhenBenign = "dev_hotfix.lua";
+        // Hotfix files the game may pre-create empty as part of normal operation, so each is only a signal
+        // once it has content. win_hotfix.txt is loaded by the main (unsandboxed) VM (hotfix.lua).
+        private static readonly HashSet<string> EmptyWhenBenign = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "dev_hotfix.lua", "win_hotfix.txt",
+        };
 
         private readonly List<FileSystemWatcher> _watchers = [];
         private readonly Action<string, string> _onDrop;
         private readonly object _lock = new();
-        private bool _fired;
+        private readonly HashSet<string> _handled = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <param name="onDrop">Called with (full path of the dropped file, human reason) on the first match.</param>
+        /// <param name="onDrop">Called with (full path of the dropped file, human reason) once per matching file.</param>
         public FileDropWatchdog(string gameDir, Action<string, string> onDrop) : this([gameDir], onDrop) { }
 
         /// <summary>
@@ -74,14 +77,15 @@ namespace MiniLauncher.Services
                 reason = $"an executable was dropped into the game folder: {e.FullPath}";
             else if (InjectionFiles.Contains(name))
                 reason = $"a code-injection file appeared in the game folder: {e.FullPath}";
-            else if (name.Equals(EmptyWhenBenign, StringComparison.OrdinalIgnoreCase) && HasContent(e.FullPath))
-                reason = $"the hotfix file was given content: {e.FullPath}";
+            else if (EmptyWhenBenign.Contains(name) && HasContent(e.FullPath))
+                reason = $"a hotfix file was given content: {e.FullPath}";
             if (reason == null) return;
 
+            // Handle every distinct file once: a burst of dropped files all get quarantined, not just the
+            // first. The same file raises several events (Created/Changed/Renamed); only act on it once.
             lock (_lock)
             {
-                if (_fired) return;
-                _fired = true;
+                if (!_handled.Add(e.FullPath)) return;
             }
             _onDrop(e.FullPath, reason);
         }
