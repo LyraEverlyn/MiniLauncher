@@ -108,6 +108,24 @@ public sealed class FileDropWatchdogTests : IDisposable
     }
 
     [Fact]
+    public async Task IgnoresALegitListDataFile()
+    {
+        // A real .list is a pure data table — it must not trip the content scan.
+        var result = await WaitForDrop(() => File.WriteAllText(Path.Combine(_dir, "remote_config_101.list"),
+            "{[\"LocalRemoteConfigDataKey\"]=\"cros.0134\",[\"n\"]=\"fiio.8800\"}"));
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task FiresWhenAListFileContainsCode()
+    {
+        string reason = await WaitForDrop(() => File.WriteAllText(Path.Combine(_dir, "evil.list"),
+            "{x=loadstring(\"os.execute('calc')\")()}"))
+            ?? throw new Exception("watchdog did not fire");
+        Assert.Contains("evil.list", reason);
+    }
+
+    [Fact]
     public async Task WatchesASecondFolder()
     {
         // The install folder and the per-account data folder are watched together; a drop in either fires.

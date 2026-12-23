@@ -79,6 +79,12 @@ namespace MiniLauncher.Services
                 reason = $"a code-injection file appeared in the game folder: {e.FullPath}";
             else if (EmptyWhenBenign.Contains(name) && HasContent(e.FullPath))
                 reason = $"a hotfix file was given content: {e.FullPath}";
+            // A .list config is loaded unsandboxed (safe_string2table -> loadstring), so a legit one is a pure
+            // data table. These files are plaintext on disk, so scan their content: executable-Lua tokens that
+            // never appear in a legit .list (validated on-device) mean code was injected into it.
+            else if (Path.GetExtension(name).Equals(".list", StringComparison.OrdinalIgnoreCase)
+                     && ContainsExecutableLua(e.FullPath))
+                reason = $"a .list config file contains executable code: {e.FullPath}";
             if (reason == null) return;
 
             // Handle every distinct file once: a burst of dropped files all get quarantined, not just the
@@ -94,6 +100,33 @@ namespace MiniLauncher.Services
         {
             try { return new FileInfo(path).Length > 0; }
             catch { return false; } // gone or locked — treat as no content rather than fire a false alarm
+        }
+
+        // Specific executable-Lua forms. Validated on-device against all legit .list files (0 false positives).
+        // Deliberately NOT the bare "os." / "io." — those appear inside data strings (e.g. word-filter lists).
+        private static readonly string[] ExecutableLuaTokens =
+        [
+            "loadstring", "loadfile", "dofile", "dostring", "dohttp", "require(",
+            "ServiceAtClientSide", "package.loadlib", "function(",
+            "os.execute", "io.popen", "io.open", "ShellExecute", "CreateProcess",
+        ];
+
+        private static bool ContainsExecutableLua(string path)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream);
+                // .list configs are small; cap the read so a huge or padded file cannot stall the watcher.
+                char[] buffer = new char[512 * 1024];
+                int read = reader.Read(buffer, 0, buffer.Length);
+                string text = new string(buffer, 0, read);
+                foreach (string token in ExecutableLuaTokens)
+                    if (text.Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         public void Dispose()
