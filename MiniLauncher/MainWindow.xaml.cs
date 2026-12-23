@@ -202,10 +202,11 @@ namespace MiniWorldLauncher
 
                         // Watch for the game dialing Mini World's dev/studio hub (120.24.63.165) — the
                         // WebSocket that carries the dohttp/dostring remote-code channel. A retail client
-                        // never connects there, so contact is treated as an attack and force-closes the game.
-                        devBridgeWatchdog = new DevBridgeWatchdog(
-                            reason => guard.KillAll(reason), WriteGuardLog);
-                        WriteGuardLog("Watching for dev-bridge hub connections: " +
+                        // never connects there. For this one case the game is NOT force-closed: the
+                        // connection is cut and logged/warned instead, so legitimate studio use is only
+                        // interrupted, not killed. The clearer attack signs above still force-close.
+                        devBridgeWatchdog = new DevBridgeWatchdog(log: WriteGuardLog);
+                        WriteGuardLog("Watching for dev-bridge hub connections (cut + warn, not close): " +
                                       string.Join(", ", DevBridgeWatchdog.DefaultHubIps));
                     }
 
@@ -223,11 +224,14 @@ namespace MiniWorldLauncher
                     WriteGuardLog($"Game exited, kill={guard.KillReason ?? "(none)"}, {blocked.Count} programs blocked, " +
                         $"{blockedHosts.Count} hosts blocked, proxy saw {proxy?.ConnectionCount ?? 0} connections");
 
-                    if (guard.KillReason != null || blocked.Count > 0 || blockedHosts.Count > 0)
+                    string? devBridgeContact = devBridgeWatchdog?.ContactReason;
+                    if (guard.KillReason != null || blocked.Count > 0 || blockedHosts.Count > 0 || devBridgeContact != null)
                     {
                         var parts = new System.Collections.Generic.List<string>();
                         if (guard.KillReason != null)
                             parts.Add($"The game was force-closed because {guard.KillReason}.");
+                        if (devBridgeContact != null)
+                            parts.Add($"Cut the game's connection to the dev-bridge hub: {devBridgeContact}");
                         if (blocked.Count > 0)
                             parts.Add("Programs the game tried to start (blocked):\n" + string.Join("\n",
                                 blocked.GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
