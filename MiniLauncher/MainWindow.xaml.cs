@@ -148,6 +148,7 @@ namespace MiniWorldLauncher
                 GameProxy? proxy = null;
                 FileDropWatchdog? dropWatchdog = null;
                 PersistenceWatchdog? persistenceWatchdog = null;
+                DevBridgeWatchdog? devBridgeWatchdog = null;
                 GameGuard? guard = null;
                 FirewallTray? tray = null;
                 try
@@ -198,6 +199,14 @@ namespace MiniWorldLauncher
                             if (hit.IsFile) Quarantine.Isolate(hit.Target, WriteGuardLog);
                             if (hit.ForceClose) guard.KillAll(hit.Reason);
                         }, WriteGuardLog);
+
+                        // Watch for the game dialing Mini World's dev/studio hub (120.24.63.165) — the
+                        // WebSocket that carries the dohttp/dostring remote-code channel. A retail client
+                        // never connects there, so contact is treated as an attack and force-closes the game.
+                        devBridgeWatchdog = new DevBridgeWatchdog(
+                            reason => guard.KillAll(reason), WriteGuardLog);
+                        WriteGuardLog("Watching for dev-bridge hub connections: " +
+                                      string.Join(", ", DevBridgeWatchdog.DefaultHubIps));
                     }
 
                     // The strict firewall is off until the player turns it on from the tray icon.
@@ -235,6 +244,7 @@ namespace MiniWorldLauncher
                     tray?.Dispose();
                     dropWatchdog?.Dispose();
                     persistenceWatchdog?.Dispose();
+                    devBridgeWatchdog?.Dispose();
                     guard?.Dispose();
                     proxy?.Dispose();
                 }

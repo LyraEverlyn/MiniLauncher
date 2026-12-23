@@ -29,16 +29,19 @@ namespace MiniLauncher.Services
             "ai_hotfix.lua", "Block_Cfg.lua", "debug.test", "debug.cmd",
         };
 
-        // The game writes an empty dev_hotfix.lua as part of normal operation, so it is only a signal with
-        // content in it.
-        private const string EmptyWhenBenign = "dev_hotfix.lua";
+        // Hotfix files the game may pre-create empty as part of normal operation, so each is only a signal
+        // once it has content. win_hotfix.txt is loaded by the main (unsandboxed) VM (hotfix.lua).
+        private static readonly HashSet<string> EmptyWhenBenign = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "dev_hotfix.lua", "win_hotfix.txt",
+        };
 
         private readonly List<FileSystemWatcher> _watchers = [];
         private readonly Action<string, string> _onDrop;
         private readonly object _lock = new();
-        private bool _fired;
+        private readonly HashSet<string> _handled = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <param name="onDrop">Called with (full path of the dropped file, human reason) on the first match.</param>
+        /// <param name="onDrop">Called with (full path of the dropped file, human reason) once per matching file.</param>
         public FileDropWatchdog(string gameDir, Action<string, string> onDrop) : this([gameDir], onDrop) { }
 
         /// <summary>
@@ -74,14 +77,21 @@ namespace MiniLauncher.Services
                 reason = $"an executable was dropped into the game folder: {e.FullPath}";
             else if (InjectionFiles.Contains(name))
                 reason = $"a code-injection file appeared in the game folder: {e.FullPath}";
-            else if (name.Equals(EmptyWhenBenign, StringComparison.OrdinalIgnoreCase) && HasContent(e.FullPath))
-                reason = $"the hotfix file was given content: {e.FullPath}";
+            else if (EmptyWhenBenign.Contains(name) && HasContent(e.FullPath))
+                reason = $"a hotfix file was given content: {e.FullPath}";
+            // A .list config is loaded unsandboxed (safe_string2table -> loadstring), so a legit one is a pure
+            // data table. These files are plaintext on disk, so scan their content: executable-Lua tokens that
+            // never appear in a legit .list (validated on-device) mean code was injected into it.
+            else if (Path.GetExtension(name).Equals(".list", StringComparison.OrdinalIgnoreCase)
+                     && ContainsExecutableLua(e.FullPath))
+                reason = $"a .list config file contains executable code: {e.FullPath}";
             if (reason == null) return;
 
+            // Handle every distinct file once: a burst of dropped files all get quarantined, not just the
+            // first. The same file raises several events (Created/Changed/Renamed); only act on it once.
             lock (_lock)
             {
-                if (_fired) return;
-                _fired = true;
+                if (!_handled.Add(e.FullPath)) return;
             }
             _onDrop(e.FullPath, reason);
         }
@@ -90,6 +100,33 @@ namespace MiniLauncher.Services
         {
             try { return new FileInfo(path).Length > 0; }
             catch { return false; } // gone or locked — treat as no content rather than fire a false alarm
+        }
+
+        // Specific executable-Lua forms. Validated on-device against all legit .list files (0 false positives).
+        // Deliberately NOT the bare "os." / "io." — those appear inside data strings (e.g. word-filter lists).
+        private static readonly string[] ExecutableLuaTokens =
+        [
+            "loadstring", "loadfile", "dofile", "dostring", "dohttp", "require(",
+            "ServiceAtClientSide", "package.loadlib", "function(",
+            "os.execute", "io.popen", "io.open", "ShellExecute", "CreateProcess",
+        ];
+
+        private static bool ContainsExecutableLua(string path)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream);
+                // .list configs are small; cap the read so a huge or padded file cannot stall the watcher.
+                char[] buffer = new char[512 * 1024];
+                int read = reader.Read(buffer, 0, buffer.Length);
+                string text = new string(buffer, 0, read);
+                foreach (string token in ExecutableLuaTokens)
+                    if (text.Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         public void Dispose()
