@@ -64,16 +64,78 @@ namespace MiniLauncher.Services
                     log($"read-block FAILED for {dir} (error {err}) — NOT protected");
                     continue;
                 }
-                if (!MandatoryLabel.HasNoReadUp(dir))
+                // The root label is inherited by children, but a child that carries its OWN explicit label would
+                // NOT inherit it and would stay readable. So label the actual secret files/stores explicitly too,
+                // and verify THOSE — not just the folder root — before claiming the folder is protected.
+                var probes = SecretProbes(dir);
+                foreach (string probe in probes) MandatoryLabel.SetNoReadUp(probe);
+
+                if (!MandatoryLabel.HasNoReadUp(dir) || !probes.All(MandatoryLabel.HasNoReadUp))
                 {
-                    log($"read-block FAILED for {dir} (label did not read back) — NOT protected");
+                    log($"read-block FAILED for {dir} (a secret file did not read back as blocked) — NOT protected");
                     continue;
                 }
                 done.Add(dir);
-                log($"read-block: Low game can no longer read {dir} (verified)");
+                log($"read-block: Low game can no longer read {dir} ({probes.Count} secret file(s) verified)");
                 WriteRecord(Union(ReadRecord(), done), log);
             }
             return done;
+        }
+
+        /// <summary>
+        /// The specific credential/token files or stores inside a sensitive folder — the things that actually hold
+        /// secrets. Labelling and verifying these (not only the folder root) guards against a child that has its
+        /// own explicit label and would otherwise not inherit the block. Only existing paths are returned.
+        /// </summary>
+        public static List<string> SecretProbes(string folder)
+        {
+            var probes = new List<string>();
+            string name = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar));
+
+            bool isChromiumUserData = folder.EndsWith("User Data", StringComparison.OrdinalIgnoreCase)
+                                       || name.StartsWith("Opera", StringComparison.OrdinalIgnoreCase);
+            if (isChromiumUserData)
+            {
+                probes.Add(Path.Combine(folder, "Local State"));
+                // Each browser profile (Default, Profile 1, Guest Profile, …) has its own secret files.
+                IEnumerable<string> profileDirs;
+                try
+                {
+                    profileDirs = Directory.EnumerateDirectories(folder)
+                        .Where(d => { string n = Path.GetFileName(d);
+                                      return n.Equals("Default", StringComparison.OrdinalIgnoreCase)
+                                          || n.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase)
+                                          || n.Equals("Guest Profile", StringComparison.OrdinalIgnoreCase); });
+                }
+                catch { profileDirs = []; }
+                // Opera keeps its profile files at the folder root, not under a Default subfolder.
+                foreach (string p in profileDirs.Append(folder))
+                {
+                    probes.Add(Path.Combine(p, "Login Data"));
+                    probes.Add(Path.Combine(p, "Cookies"));
+                    probes.Add(Path.Combine(p, "Web Data"));
+                    probes.Add(Path.Combine(p, "Network", "Cookies"));
+                }
+            }
+            else if (name.Equals("Profiles", StringComparison.OrdinalIgnoreCase)) // Firefox
+            {
+                IEnumerable<string> ffProfiles;
+                try { ffProfiles = Directory.EnumerateDirectories(folder); } catch { ffProfiles = []; }
+                foreach (string p in ffProfiles)
+                {
+                    probes.Add(Path.Combine(p, "logins.json"));
+                    probes.Add(Path.Combine(p, "key4.db"));
+                    probes.Add(Path.Combine(p, "cookies.sqlite"));
+                }
+            }
+            else if (name.StartsWith("discord", StringComparison.OrdinalIgnoreCase))
+            {
+                probes.Add(Path.Combine(folder, "Local Storage", "leveldb")); // Discord token store
+                probes.Add(Path.Combine(folder, "sessionStorage"));
+            }
+
+            return probes.Where(p => File.Exists(p) || Directory.Exists(p))
+                         .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         /// <summary>
@@ -90,12 +152,17 @@ namespace MiniLauncher.Services
                 if (string.IsNullOrWhiteSpace(dir)) continue;
                 if (!Directory.Exists(dir)) continue; // gone — nothing to restore, drop from record
                 uint err = MandatoryLabel.Clear(dir);
-                if (err == 0 && !MandatoryLabel.HasNoReadUp(dir))
+                // Clear the explicit labels we put on the secret files too (the root clear does not touch a child
+                // that carries its own explicit label).
+                var probes = SecretProbes(dir);
+                foreach (string probe in probes) MandatoryLabel.Clear(probe);
+
+                if (err == 0 && !MandatoryLabel.HasNoReadUp(dir) && !probes.Any(MandatoryLabel.HasNoReadUp))
                     log($"read-block: restored read access to {dir}");
                 else
                 {
                     stillBlocked.Add(dir);
-                    log($"read-block: could NOT restore {dir} (error {err}) — still blocked");
+                    log($"read-block: could NOT fully restore {dir} (error {err}) — still blocked");
                 }
             }
             if (stillBlocked.Count > 0) WriteRecord(stillBlocked, log);

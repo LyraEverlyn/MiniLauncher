@@ -45,6 +45,30 @@ namespace MiniLauncher.Tests
         }
 
         [Fact]
+        public void SecretProbesFindChromiumCredentialFiles()
+        {
+            // Path/enumeration logic only (no Windows API), so it runs on the build host.
+            string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ud_" + System.Guid.NewGuid().ToString("N"), "User Data");
+            string prof = System.IO.Path.Combine(root, "Default");
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(prof, "Network"));
+            foreach (var f in new[] { System.IO.Path.Combine(root, "Local State"),
+                                      System.IO.Path.Combine(prof, "Login Data"),
+                                      System.IO.Path.Combine(prof, "Cookies"),
+                                      System.IO.Path.Combine(prof, "Network", "Cookies") })
+                System.IO.File.WriteAllText(f, "x");
+            try
+            {
+                var probes = SensitiveFolderGuard.SecretProbes(root);
+                Assert.Contains(probes, p => p.EndsWith("Local State"));
+                Assert.Contains(probes, p => p.EndsWith(System.IO.Path.Combine("Default", "Login Data")));
+                Assert.Contains(probes, p => p.EndsWith(System.IO.Path.Combine("Default", "Cookies")));
+                Assert.Contains(probes, p => p.EndsWith(System.IO.Path.Combine("Network", "Cookies")));
+                Assert.DoesNotContain(probes, p => p.EndsWith("Web Data")); // not created => not returned
+            }
+            finally { try { System.IO.Directory.Delete(System.IO.Path.GetDirectoryName(root)!, true); } catch { } }
+        }
+
+        [Fact]
         public void SensitiveFoldersAreDistinctAndExist()
         {
             // On the build host (non-Windows) the browser/Discord folders do not exist, so the list is empty;
