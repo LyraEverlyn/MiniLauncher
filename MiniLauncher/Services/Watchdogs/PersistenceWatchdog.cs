@@ -32,7 +32,7 @@ namespace MiniLauncher.Services
         ];
 
         private readonly Action<PersistenceHit> _onHit;
-        private readonly Action<string> _log;
+        private readonly LogSink _log;
         private readonly FileSystemWatcher? _startupWatcher;
         private readonly Dictionary<string, string> _runBaseline = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _reported = [];
@@ -40,7 +40,7 @@ namespace MiniLauncher.Services
         private readonly ManualResetEventSlim _stop = new(false);
         private readonly object _lock = new();
 
-        public PersistenceWatchdog(Action<PersistenceHit> onHit, Action<string> log)
+        public PersistenceWatchdog(Action<PersistenceHit> onHit, LogSink log)
         {
             _onHit = onHit;
             _log = log;
@@ -62,7 +62,7 @@ namespace MiniLauncher.Services
                     _startupWatcher.EnableRaisingEvents = true;
                 }
             }
-            catch (Exception ex) { _log($"Startup-folder watch could not start: {ex.Message}"); }
+            catch (Exception ex) { _log.Warn($"Startup-folder watch could not start: {ex.Message}"); }
 
             SnapshotRunKeys(_runBaseline);
             _registryThread = new Thread(WatchRegistry) { IsBackground = true, Name = "PersistenceWatchdog" };
@@ -111,7 +111,7 @@ namespace MiniLauncher.Services
                     foreach (string name in key.GetValueNames())
                         into[$"{hive}\\{path}\\{name}"] = key.GetValue(name)?.ToString() ?? "";
                 }
-                catch (Exception ex) { _log($"Could not read {hive}\\{path}: {ex.Message}"); }
+                catch (Exception ex) { _log.Warn($"Could not read {hive}\\{path}: {ex.Message}"); }
             }
         }
 

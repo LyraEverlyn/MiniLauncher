@@ -16,7 +16,7 @@ namespace MiniLauncher.Views
 
         private readonly IReadOnlyList<string> _executables;
         private readonly GameProxy? _proxy;
-        private readonly Action<string> _log;
+        private readonly LogSink _log;
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
         private readonly HashSet<string> _blocked = [];
         private readonly Forms.ToolStripMenuItem _item;
@@ -30,7 +30,7 @@ namespace MiniLauncher.Views
         private StrictFirewall? _firewall;
         private bool _disposed;
 
-        public FirewallTray(IReadOnlyList<string> executables, GameProxy? proxy, Action<string> log)
+        public FirewallTray(IReadOnlyList<string> executables, GameProxy? proxy, LogSink log, Action openLog)
         {
             _executables = executables;
             _proxy = proxy;
@@ -63,6 +63,9 @@ namespace MiniLauncher.Views
             menu.Items.Add(_inviteBlockItem);
             menu.Items.Add(_friendListItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
+            var openLogItem = new Forms.ToolStripMenuItem("Mở Nhật ký");
+            openLogItem.Click += (_, _) => openLog();
+            menu.Items.Add(openLogItem);
             menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
             using (var stream = System.Windows.Application.GetResourceStream(
@@ -92,7 +95,7 @@ namespace MiniLauncher.Views
             _proxy.AllowFriendList = !_proxy.AllowFriendList;
             LockdownSettings.FriendListOn = _proxy.AllowFriendList; // remember for next launch
             _friendListItem.Checked = _proxy.AllowFriendList;
-            _log($"Friend list while invites are refused: {(_proxy.AllowFriendList ? "ON" : "OFF")}");
+            _log.Network($"Friend list while invites are refused: {(_proxy.AllowFriendList ? "ON" : "OFF")}");
         }
 
         private void ToggleOfficialOnly()
@@ -102,7 +105,7 @@ namespace MiniLauncher.Views
             LockdownSettings.OfficialOnlyOn = _proxy.OfficialOnly; // remember for next launch
             _officialOnlyItem.Checked = _proxy.OfficialOnly;
             if (!_proxy.OfficialOnly) _allowLastItem.Visible = false;
-            _log($"Official servers only: {(_proxy.OfficialOnly ? "ON" : "OFF")}");
+            _log.Network($"Official servers only: {(_proxy.OfficialOnly ? "ON" : "OFF")}");
             Notify(_proxy.OfficialOnly
                 ? "Game chỉ vào được máy chủ Mini World. Địa chỉ khác bị từ chối."
                 : "Đã tắt. Game vào được mọi địa chỉ, trừ các trang chứa mã độc đã biết.", Forms.ToolTipIcon.Info);
@@ -123,7 +126,7 @@ namespace MiniLauncher.Views
             if (_proxy == null || _lastUnlisted == null) return;
             _proxy.AllowForSession(_lastUnlisted);
             _allowLastItem.Visible = false;
-            _log($"Allowed for this session by the player: {_lastUnlisted}");
+            _log.Network($"Allowed for this session by the player: {_lastUnlisted}");
         }
 
         private async Task ToggleAsync()
@@ -134,7 +137,7 @@ namespace MiniLauncher.Views
                 if (_firewall != null)
                 {
                     TurnOff();
-                    _log("Strict firewall off");
+                    _log.Network("Strict firewall off");
                     Notify("Đã tắt tường lửa nghiêm ngặt.", Forms.ToolTipIcon.Info);
                     return;
                 }
@@ -150,16 +153,16 @@ namespace MiniLauncher.Views
                 }
                 _firewall = firewall;
                 if (_proxy != null) _proxy.StrictRanges = ranges;
-                _log($"Strict firewall on, {ranges.Count} ranges allowed");
+                _log.Network($"Strict firewall on, {ranges.Count} ranges allowed");
                 Notify("Đã bật tường lửa nghiêm ngặt. Game chỉ vào được máy chủ chính thức.", Forms.ToolTipIcon.Info);
             }
             catch (OperationCanceledException)
             {
-                _log("Strict firewall not started: administrator prompt declined");
+                _log.Network("Strict firewall not started: administrator prompt declined");
             }
             catch (Exception ex)
             {
-                _log($"Strict firewall failed: {ex.Message}");
+                _log.Warn($"Strict firewall failed: {ex.Message}");
                 Notify($"Không bật được tường lửa nghiêm ngặt, hiện đang TẮT: {ex.Message}", Forms.ToolTipIcon.Error);
             }
             finally
@@ -194,7 +197,7 @@ namespace MiniLauncher.Views
                         Notify("Không tìm thấy thư mục trình duyệt/Discord để chặn.", Forms.ToolTipIcon.Info);
                 }
             }
-            catch (Exception ex) { _log($"read-block toggle failed: {ex.Message}"); }
+            catch (Exception ex) { _log.Warn($"read-block toggle failed: {ex.Message}"); }
             finally { if (!_disposed) ShowReadBlockState(); }
         }
 
@@ -223,21 +226,21 @@ namespace MiniLauncher.Views
             _friendListItem.Enabled = _proxy.BlockInviteChannel;
             if (_proxy.BlockInviteChannel)
             {
-                _log("Invite channel block ON (team-invite/friend push refused)");
+                _log.Network("Invite channel block ON (team-invite/friend push refused)");
                 Notify("Đã bật chặn kênh lời mời/bạn bè. Cách chặn đầy đủ (gồm cả chặn cổng gateway) chỉ áp " +
                        "dụng khi MỞ LẠI game — nếu game đang mở, hãy mở lại. Chỉ coi là chắc chắn chặn được khi " +
                        "nhật ký hiện dòng 'INVITE CHANNEL BLOCKED'.", Forms.ToolTipIcon.Info);
             }
             else
             {
-                _log("Invite channel block OFF");
+                _log.Network("Invite channel block OFF");
                 Notify("Đã mở lại kênh lời mời/bạn bè.", Forms.ToolTipIcon.Info);
             }
         }
 
         private void OnBlocked(string entry)
         {
-            if (_blocked.Add(entry)) _log($"STRICT BLOCKED {entry}");
+            if (_blocked.Add(entry)) _log.Network($"STRICT BLOCKED {entry}");
         }
 
         // The helper ended on its own, so Windows has already removed the filters. Say so: a firewall that
@@ -247,7 +250,7 @@ namespace MiniLauncher.Views
             if (_disposed || _firewall == null) return;
             TurnOff();
             ShowState();
-            _log("Strict firewall stopped unexpectedly");
+            _log.Warn("Strict firewall stopped unexpectedly");
             Notify("Tường lửa nghiêm ngặt dừng đột ngột, hiện đang TẮT.", Forms.ToolTipIcon.Warning);
         }
 

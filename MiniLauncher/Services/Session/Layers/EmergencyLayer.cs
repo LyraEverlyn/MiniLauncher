@@ -32,7 +32,7 @@ namespace MiniLauncher.Services
 
             EmergencyReport report = EmergencyMode.Trigger(reason, new EmergencyMode.Deps
             {
-                RecentLog = () => SystemSnapshot.TailLines(Diagnostics.GuardLogPath, 200),
+                RecentLog = () => Diagnostics.Files.Tail(200),
                 Processes = SystemSnapshot.RunningProcesses,
                 Connections = () => SystemSnapshot.TcpConnections(gamePids),
                 ChangedFiles = () => SystemSnapshot.ChangedFilesSince(
@@ -50,7 +50,7 @@ namespace MiniLauncher.Services
                 CutNetwork = () =>
                 {
                     string[] exes = GameInstall.FindExecutables(context.ExeDir);
-                    if (exes.Length > 0) _firewall = new GameFirewall(exes, [], log, blockAll: true);
+                    if (exes.Length > 0) _firewall = new GameFirewall(exes, [], log.Network, blockAll: true);
                 },
                 CloseGame = () => context.Guard?.KillAll(reason),
                 QuarantineAutoRun = () => DataWwwSweeper.Sweep(context.DataDirs, p => Quarantine.Isolate(p, log), log),

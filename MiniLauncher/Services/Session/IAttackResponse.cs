@@ -26,15 +26,15 @@ namespace MiniLauncher.Services
     /// Rescue mode: warns and leaves the game open, so a targeted account can log in to change its password or
     /// remove a hostile friend while the payload still cannot download.
     /// </summary>
-    public sealed class RescueModeResponse(Action<string> warn, Action<string> log) : IAttackResponse
+    public sealed class RescueModeResponse(Action<string> warn, LogSink log) : IAttackResponse
     {
         public void OnAttackSign(string reason)
         {
-            log($"ATTACK SIGN (rescue mode, game left OPEN): {reason}");
+            log.Attack($"ATTACK SIGN (rescue mode, game left OPEN): {reason}");
             warn(reason);
         }
 
         public void OnPayloadHost(string host) =>
-            log($"Blocked host {host} — download refused; game left OPEN ('Kill on attack' is off, rescue mode)");
+            log.Attack($"Blocked host {host} — download refused; game left OPEN ('Kill on attack' is off, rescue mode)");
     }
 }

@@ -15,7 +15,7 @@ namespace MiniLauncher.Services
         public Task StartAsync(SessionContext context)
         {
             var o = context.Options;
-            context.Log($"Game started, strict={o.Strict}, netFilter={o.NetFilter}, killSwitch={o.KillSwitch}");
+            context.Log.Info($"Game started, strict={o.Strict}, netFilter={o.NetFilter}, killSwitch={o.KillSwitch}");
             // deElevate: the launcher runs as admin, but the game must NOT inherit that — start it with a
             // normal-user token so code that gets into the game cannot act as admin on the PC.
             _guard = context.Guard = GameGuard.Start(context.ExePath, context.Arguments, o.Strict, context.Log,

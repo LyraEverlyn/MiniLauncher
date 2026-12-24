@@ -19,7 +19,7 @@ public sealed class QuarantineTests : IDisposable
         string victim = Path.Combine(_dir, "dropped.exe");
         File.WriteAllText(victim, "payload");
 
-        string? dest = Quarantine.Isolate(victim, _ => { });
+        string? dest = Quarantine.Isolate(victim, (_, _) => { });
 
         Assert.NotNull(dest);
         _cleanup.Add(dest!);
@@ -34,6 +34,6 @@ public sealed class QuarantineTests : IDisposable
     public void ReturnsNullWhenTheFileIsAlreadyGone()
     {
         string missing = Path.Combine(_dir, "nope.exe");
-        Assert.Null(Quarantine.Isolate(missing, _ => { }));
+        Assert.Null(Quarantine.Isolate(missing, (_, _) => { }));
     }
 }

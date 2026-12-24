@@ -5,7 +5,7 @@ namespace MiniLauncher.Services
 {
     /// <summary>
     /// Read-only snapshots used by <see cref="EmergencyMode"/> to capture the trail before cleanup: files changed
-    /// this session, the tail of the log, running processes, and live TCP connections. The file/log helpers are
+    /// this session, running processes, and live TCP connections. The file helper is
     /// plain and unit-tested; the process/connection helpers use Windows APIs and run on the device.
     /// </summary>
     public static class SystemSnapshot
@@ -35,25 +35,6 @@ namespace MiniLauncher.Services
             return hits.OrderByDescending(h => h.when)
                        .Select(h => $"{h.when.ToLocalTime():yyyy-MM-dd HH:mm:ss}  {h.path}")
                        .ToList();
-        }
-
-        /// <summary>The last <paramref name="count"/> lines of a text file (returns [] if it cannot be read).</summary>
-        public static IReadOnlyList<string> TailLines(string path, int count)
-        {
-            try
-            {
-                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var reader = new StreamReader(fs);
-                var ring = new LinkedList<string>();
-                string? line;
-                while ((line = reader.ReadLine()) != null)
-                {
-                    ring.AddLast(line);
-                    if (ring.Count > count) ring.RemoveFirst();
-                }
-                return [.. ring];
-            }
-            catch { return []; }
         }
 
         /// <summary>Running processes as "name (pid)  path" lines; path is "(no access)" when it cannot be read.</summary>

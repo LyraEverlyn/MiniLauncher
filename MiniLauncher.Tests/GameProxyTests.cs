@@ -60,7 +60,7 @@ public sealed class GameProxyTests
     {
         using var upstream = StartUpstream(out int upstreamPort);
         // 127.0.0.1 is not on the denylist, so the default filter allows it.
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine);
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m));
 
         var (client, stream) = await ConnectTo(proxy.Port);
         using (client)
@@ -79,7 +79,7 @@ public sealed class GameProxyTests
     [Fact]
     public async Task ConnectToBlockedHostIsRefusedWithoutConnecting()
     {
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine);
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m));
         var (client, stream) = await ConnectTo(proxy.Port);
         using (client)
         {
@@ -92,7 +92,7 @@ public sealed class GameProxyTests
     [Fact]
     public async Task PlainHttpToBlockedHostIsRefused()
     {
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine);
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m));
         var (client, stream) = await ConnectTo(proxy.Port);
         using (client)
         {
@@ -107,7 +107,7 @@ public sealed class GameProxyTests
     public async Task PlainHttpToAllowedHostIsForwarded()
     {
         using var upstream = StartUpstream(out int upstreamPort);
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine);
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m));
         var (client, stream) = await ConnectTo(proxy.Port);
         using (client)
         {
@@ -121,7 +121,7 @@ public sealed class GameProxyTests
     public async Task OnBlockedCallbackFiresForABlockedHost()
     {
         var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine, onBlocked: h => tcs.TrySetResult(h));
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m), onBlocked: h => tcs.TrySetResult(h));
         var (client, stream) = await ConnectTo(proxy.Port);
         using (client)
         {
@@ -136,7 +136,7 @@ public sealed class GameProxyTests
     [Fact]
     public async Task ProxyCountsConnections()
     {
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine);
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m));
         var (client, stream) = await ConnectTo(proxy.Port);
         using (client)
         {
@@ -162,7 +162,7 @@ public sealed class GameProxyTests
     public async Task StrictRangesLimitTheProxyAndCanBeTurnedOffAgain()
     {
         using var upstream = StartUpstream(out int port);
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine,
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m),
             onBlocked: _ => Assert.Fail("strict mode must not trip the kill switch"));
 
         proxy.StrictRanges = [IpRange.ParseCidr("203.0.113.0/24")];
@@ -178,7 +178,7 @@ public sealed class GameProxyTests
     public async Task TurningStrictOnClosesAnOpenConnectionThatIsNotPermitted()
     {
         using var upstream = StartUpstream(out int port);
-        using var proxy = new GameProxy(HostFilter.Default(), _output.WriteLine);
+        using var proxy = new GameProxy(HostFilter.Default(), (_, m) => _output.WriteLine(m));
         var (client, stream) = await ConnectTo(proxy.Port);
         using (client)
         {

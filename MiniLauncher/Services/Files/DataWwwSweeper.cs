@@ -61,7 +61,7 @@ namespace MiniLauncher.Services
         /// <paramref name="quarantine"/> (move aside, return the new path or null) and returns the original paths
         /// quarantined.
         /// </summary>
-        public static List<string> Sweep(IEnumerable<string> dataDirs, Func<string, string?> quarantine, Action<string> log)
+        public static List<string> Sweep(IEnumerable<string> dataDirs, Func<string, string?> quarantine, LogSink log)
         {
             var quarantined = new List<string>();
             foreach (string dataDir in dataDirs)
@@ -89,21 +89,21 @@ namespace MiniLauncher.Services
         }
 
         private static void SweepTree(string dir, Func<string, bool> isSuspicious,
-            Func<string, string?> quarantine, Action<string> log, List<string> quarantined)
+            Func<string, string?> quarantine, LogSink log, List<string> quarantined)
         {
             if (!Directory.Exists(dir)) return;
             IEnumerable<string> files;
             try { files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories); }
-            catch (Exception ex) { log($"(pre-launch sweep could not list {dir}: {ex.Message})"); return; }
+            catch (Exception ex) { log.Warn($"(pre-launch sweep could not list {dir}: {ex.Message})"); return; }
 
             foreach (string file in files)
                 if (isSuspicious(file))
                     Quarantine(file, quarantine, log, quarantined);
         }
 
-        private static void Quarantine(string file, Func<string, string?> quarantine, Action<string> log, List<string> quarantined)
+        private static void Quarantine(string file, Func<string, string?> quarantine, LogSink log, List<string> quarantined)
         {
-            log($"pre-launch sweep: suspicious file {file}");
+            log.Attack($"pre-launch sweep: suspicious file {file}");
             string? dest = quarantine(file);
             if (dest != null) quarantined.Add(file);
         }

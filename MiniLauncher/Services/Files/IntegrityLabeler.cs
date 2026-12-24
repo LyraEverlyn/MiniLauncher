@@ -17,7 +17,7 @@ namespace MiniLauncher.Services
         /// what non-zero means.
         /// NOTE: blocks until icacls exits and can take minutes on a large tree — call it off the UI thread.
         /// </summary>
-        public static int Set(string dir, string spec, Action<string> log)
+        public static int Set(string dir, string spec, LogSink log)
         {
             try
             {
@@ -40,12 +40,12 @@ namespace MiniLauncher.Services
                 string err = stderr.GetAwaiter().GetResult();
                 _ = stdout.GetAwaiter().GetResult();
                 if (p.ExitCode != 0 && !string.IsNullOrWhiteSpace(err))
-                    log($"integrity: icacls notes for {dir}: {err.Trim().Split('\n').LastOrDefault()?.Trim()}");
+                    log.Info($"integrity: icacls notes for {dir}: {err.Trim().Split('\n').LastOrDefault()?.Trim()}");
                 return p.ExitCode;
             }
             catch (Exception ex)
             {
-                log($"integrity: icacls failed for {dir}: {ex.Message}");
+                log.Warn($"integrity: icacls failed for {dir}: {ex.Message}");
                 return -1;
             }
         }

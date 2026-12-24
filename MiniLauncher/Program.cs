@@ -31,6 +31,7 @@ namespace MiniLauncher
                 return 0;
             }
 
+            Diagnostics.Files.StartSession(AppInfo.Version);
             var app = new App();
             app.InitializeComponent();
             return app.Run();
@@ -43,18 +44,18 @@ namespace MiniLauncher
             {
                 string? outPath = args.Length >= 3 ? args[2] : null;
                 int n = GameManifest.Generate(gameDir, outPath);
-                Diagnostics.Log($"Manifest created: {n} files from {gameDir} -> {outPath ?? GameManifest.DefaultPath}");
+                Diagnostics.Log.Info($"Manifest created: {n} files from {gameDir} -> {outPath ?? GameManifest.DefaultPath}");
                 return 0;
             }
 
             var manifest = GameManifest.Load();
-            if (manifest == null) { Diagnostics.Log("Verify: no manifest found"); return 2; }
+            if (manifest == null) { Diagnostics.Log.Warn("Verify: no manifest found"); return 2; }
             var report = GameManifest.Verify(gameDir, manifest);
-            Diagnostics.Log($"Verify: checked={report.Checked}, modified={report.Modified.Count}, " +
+            Diagnostics.Log(report.Clean ? LogKind.Protection : LogKind.Warning, $"Verify: checked={report.Checked}, modified={report.Modified.Count}, " +
                 $"missing={report.Missing.Count}, unexpected={report.UnexpectedExecutables.Count}");
-            foreach (string f in report.Modified) Diagnostics.Log("  MODIFIED " + f);
-            foreach (string f in report.Missing) Diagnostics.Log("  MISSING " + f);
-            foreach (string f in report.UnexpectedExecutables) Diagnostics.Log("  UNEXPECTED " + f);
+            foreach (string f in report.Modified) Diagnostics.Log.Warn("  MODIFIED " + f);
+            foreach (string f in report.Missing) Diagnostics.Log.Warn("  MISSING " + f);
+            foreach (string f in report.UnexpectedExecutables) Diagnostics.Log.Warn("  UNEXPECTED " + f);
             return report.Clean ? 0 : 1;
         }
     }

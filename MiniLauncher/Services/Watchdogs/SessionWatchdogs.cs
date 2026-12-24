@@ -13,16 +13,16 @@ namespace MiniLauncher.Services
         private readonly PersistenceWatchdog _persistence;
         private readonly DevBridgeWatchdog _devBridge;
         private readonly CancellationTokenSource _stop = new();
-        private readonly Action<string> _log;
+        private readonly LogSink _log;
 
         /// <summary>Why the dev-bridge connection was cut, or null.</summary>
         public string? DevBridgeContact => _devBridge.ContactReason;
 
         /// <param name="onAttack">Called with the reason after a clear attack sign was quarantined.</param>
-        public SessionWatchdogs(IReadOnlyCollection<string> watchDirs, Action<string> onAttack, Action<string> log)
+        public SessionWatchdogs(IReadOnlyCollection<string> watchDirs, Action<string> onAttack, LogSink log)
         {
             _log = log;
-            log($"Watching for dropped files in: {string.Join(", ", watchDirs)}");
+            log.Info($"Watching for dropped files in: {string.Join(", ", watchDirs)}");
             _drop = new FileDropWatchdog(watchDirs, (path, reason) =>
             {
                 IsolateUntilGone(path);
@@ -33,7 +33,7 @@ namespace MiniLauncher.Services
             // make them too), so it is only logged.
             _persistence = new PersistenceWatchdog(hit =>
             {
-                log($"PERSISTENCE: {hit.Reason}");
+                log.Attack($"PERSISTENCE: {hit.Reason}");
                 if (hit.IsFile) IsolateUntilGone(hit.Target);
                 if (hit.ForceClose) onAttack(hit.Reason);
             }, log);
@@ -41,7 +41,7 @@ namespace MiniLauncher.Services
             // The hub (120.24.63.165) carries the dohttp/dostring remote-code channel. A retail client never
             // connects there. The connection is cut and logged, but the game is not closed for it.
             _devBridge = new DevBridgeWatchdog(log: log);
-            log("Watching for dev-bridge hub connections (cut + warn, not close): " +
+            log.Info("Watching for dev-bridge hub connections (cut + warn, not close): " +
                 string.Join(", ", DevBridgeWatchdog.DefaultHubIps));
         }
 
@@ -58,12 +58,12 @@ namespace MiniLauncher.Services
                     while (File.Exists(path))
                     {
                         await Task.Delay(500, stop);
-                        if (Quarantine.Isolate(path, _ => { }) is { } moved) _log($"QUARANTINED {path} -> {moved}");
+                        if (Quarantine.Isolate(path, (_, _) => { }) is { } moved) _log.Warn($"QUARANTINED {path} -> {moved}");
                     }
                 }
                 catch (OperationCanceledException)
                 {
-                    _log($"NOT quarantined, still locked when the game closed: {path}");
+                    _log.Warn($"NOT quarantined, still locked when the game closed: {path}");
                 }
             });
         }

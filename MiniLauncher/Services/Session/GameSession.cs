@@ -45,9 +45,9 @@ namespace MiniLauncher.Services
                 var blocked = await guard.Completion;
 
                 var blockedHosts = context.Proxy?.BlockedHosts ?? [];
-                context.Log($"Game exited, kill={guard.KillReason ?? "(none)"}, {blocked.Count} programs blocked, " +
+                context.Log.Info($"Game exited, kill={guard.KillReason ?? "(none)"}, {blocked.Count} programs blocked, " +
                     $"{blockedHosts.Count} hosts blocked, proxy saw {context.Proxy?.ConnectionCount ?? 0} connections");
-                context.View.OnGameExited(new SessionResult(guard.KillReason, blocked, blockedHosts,
+                context.View.OnGameExited(new SessionResult(guard.KillReason, blocked, context.Proxy?.UnexpectedHosts ?? [],
                     context.Watchdogs?.DevBridgeContact, context.SweptFiles));
             }
             finally

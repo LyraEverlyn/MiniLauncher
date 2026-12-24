@@ -10,7 +10,7 @@ namespace MiniLauncher.Services
     /// game may run as code, arrive over the push channel and stay refused.
     /// </summary>
     internal sealed class FriendListRelay(ConnectionPolicy policy, UpstreamConnector upstreams,
-        Action<Refusal> report, Action<string> log)
+        Action<Refusal> report, LogSink log)
     {
         /// <summary>The HTTP answer for one friend-service call.</summary>
         public async Task<string> AnswerAsync(Uri url, ChatpushRpc call, CancellationToken token)
@@ -27,10 +27,10 @@ namespace MiniLauncher.Services
                 try { list = call.CleanFriendList(await FetchAsync(url, token)); }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
                 {
-                    log($"FRIEND LIST could not be fetched: {ex.Message}");
+                    log.Network($"FRIEND LIST could not be fetched: {ex.Message}");
                 }
                 if (list != null) answer = list;
-                log(list != null ? "FRIEND LIST passed to the game (status and invites still refused)"
+                log.Network(list != null ? "FRIEND LIST passed to the game (status and invites still refused)"
                                  : "FRIEND LIST not passed: no readable answer");
             }
             return "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n" +

@@ -38,7 +38,7 @@ public sealed class GameGuardTests : IDisposable
 
     private async Task<IReadOnlyList<string>> RunGame(string command, bool strict = false)
     {
-        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"), $"/d /s /c \"{command}\"", strict, _output.WriteLine);
+        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"), $"/d /s /c \"{command}\"", strict, (_, m) => _output.WriteLine(m));
         return await guard.Completion.WaitAsync(Timeout);
     }
 
@@ -124,7 +124,7 @@ public sealed class GameGuardTests : IDisposable
         string host = Path.Combine(System32, "cmd.exe");
         using var guard = GameGuard.Start(host,
             $"/d /s /c \"{PowerShell} -NoProfile -Command Set-Content marker.txt x\"",
-            false, _output.WriteLine, extraAllowed: new[] { host });
+            false, (_, m) => _output.WriteLine(m), extraAllowed: new[] { host });
         var blocked = await guard.Completion.WaitAsync(Timeout);
         Assert.Equal(PowerShell, Assert.Single(blocked), ignoreCase: true);
     }
@@ -136,7 +136,7 @@ public sealed class GameGuardTests : IDisposable
         // The game would otherwise keep pinging for 30s; the kill switch must end it when it spawns PowerShell.
         using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"),
             $@"/d /s /c ""{PowerShell} -NoProfile -Command exit & {System32}\ping.exe -n 30 127.0.0.1""",
-            strict: false, _output.WriteLine, killOnForeign: true);
+            strict: false, (_, m) => _output.WriteLine(m), killOnForeign: true);
         var blocked = await guard.Completion.WaitAsync(Timeout);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "game was not force-closed promptly");
         Assert.NotNull(guard.KillReason);
@@ -149,7 +149,7 @@ public sealed class GameGuardTests : IDisposable
         // The game stays alive with a cmd-internal loop (no child process), so nothing trips the foreign-kill
         // first and the external KillAll reason is the one that sticks.
         using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"),
-            "/d /c \"for /l %i in (0,0,1) do @rem\"", strict: false, _output.WriteLine, killOnForeign: true);
+            "/d /c \"for /l %i in (0,0,1) do @rem\"", strict: false, (_, m) => _output.WriteLine(m), killOnForeign: true);
         await Task.Delay(500);
         Assert.Null(guard.KillReason);
         guard.KillAll("network host test.evil.com");
@@ -161,7 +161,7 @@ public sealed class GameGuardTests : IDisposable
     public async Task DisposingTheGuardClosesTheGame()
     {
         // An endless loop rather than /k, which exits at once when there is no console input, as on CI.
-        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"), "/d /c \"for /l %i in (0,0,1) do @rem\"", false, _output.WriteLine);
+        using var guard = GameGuard.Start(PathOf("MiniGameApp.exe"), "/d /c \"for /l %i in (0,0,1) do @rem\"", false, (_, m) => _output.WriteLine(m));
         await Task.Delay(500);
         Process game = Assert.Single(Process.GetProcessesByName("MiniGameApp"), p => p.MainModule?.FileName == PathOf("MiniGameApp.exe"));
         guard.Dispose();

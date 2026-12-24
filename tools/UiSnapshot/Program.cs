@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using MiniLauncher.Models;
 using MiniLauncher.Services;
 using MiniLauncher.Views;
 
@@ -57,12 +58,31 @@ internal static class Program
         Click(window.BackButton);
         Expect(window.HomePage.Visibility == Visibility.Visible, "Back returns to the home page");
 
-        var log = new LogWindow();
-        log.LogBox.Text = $"=== MiniLauncher v{AppInfo.Version} launch ===\r\nOfficial servers only: ON\r\n";
-        Render("5-log", (FrameworkElement)log.Content, 780, 440, log.Background);
+        var files = new LogFiles(Directory.CreateTempSubdirectory("log").FullName);
+        files.StartSession(AppInfo.Version);
+        files.Write(LogKind.Protection, "Game started, strict=True, netFilter=True, killSwitch=True");
+        files.Write(LogKind.Network, "Official servers only: ON");
+        files.Write(LogKind.Network, "TELEMETRY BLOCKED logpost1.miniworldgame.com (device-info report; game not closed)");
+        files.Write(LogKind.Network, "INVITE CHANNEL BLOCKED shequ.miniworldgame.com:19601/minilb/rpc/ report_status (team-invite/friend push; game not closed)");
+        var quiet = new LogWindow(files);
+        Expect(quiet.EmptyPanel.Visibility == Visibility.Visible, "routine blocks are not alerts");
+        RenderLog("5-log-no-alerts", quiet);
+        Click(quiet.NetworkTab);
+        RenderLog("5-log-network", quiet);
+        Expect(quiet.Lines.Items.Count == 4, "the network page lists the session and its three lines");
 
-        using (var proxy = new GameProxy(HostFilter.Default(), _ => { }) { OfficialOnly = true, BlockInviteChannel = true, AllowFriendList = true })
-        using (var tray = new FirewallTray([], proxy, _ => { }))
+        files.Write(LogKind.Attack, "NET BLOCKED CONNECT raw.githubusercontent.com:443");
+        files.Write(LogKind.Warning, @"Saved request evidence to C:\Users\Player\AppData\Local\MiniLauncher\evidence\block_213904.txt");
+        files.Write(LogKind.Attack, "KILL game: blocked host raw.githubusercontent.com");
+        var alarmed = new LogWindow(files);
+        RenderLog("5-log-alerts", alarmed);
+        Expect(alarmed.Lines.Items.Count == 4, "the alerts page lists the session and its three alerts");
+        Click(alarmed.AllTab);
+        RenderLog("5-log-all", alarmed);
+        Expect(alarmed.Lines.Items.Count == 8, "the last page lists everything");
+
+        using (var proxy = new GameProxy(HostFilter.Default(), (_, _) => { }) { OfficialOnly = true, BlockInviteChannel = true, AllowFriendList = true })
+        using (var tray = new FirewallTray([], proxy, (_, _) => { }, () => { }))
         {
             tray.Menu.CreateControl();
             tray.Menu.PerformLayout();
@@ -75,6 +95,9 @@ internal static class Program
         Console.WriteLine($"{(Problems.Count == 0 ? "OK" : "FAILED")}, images in {_out}");
         return Problems.Count == 0 ? 0 : 1;
     }
+
+    private static void RenderLog(string name, LogWindow log) =>
+        Render(name, (FrameworkElement)log.Content, 780, 440, log.Background);
 
     private static void Expect(bool ok, string what)
     {

@@ -16,7 +16,7 @@ namespace MiniLauncher.Services
         /// Moves <paramref name="path"/> into the quarantine folder. Returns the new path, or null if the
         /// file could not be moved (e.g. it was already gone or stayed locked).
         /// </summary>
-        public static string? Isolate(string path, Action<string> log)
+        public static string? Isolate(string path, LogSink log)
         {
             try
             {
@@ -33,7 +33,7 @@ namespace MiniLauncher.Services
                     try
                     {
                         File.Move(path, dest, overwrite: true);
-                        log($"QUARANTINED {path} -> {dest}");
+                        log.Warn($"QUARANTINED {path} -> {dest}");
                         return dest;
                     }
                     catch (IOException) { Thread.Sleep(120); } // briefly locked — retry
@@ -42,12 +42,12 @@ namespace MiniLauncher.Services
                 // Last resort: copy then delete, in case Move keeps failing across a boundary.
                 File.Copy(path, dest, overwrite: true);
                 File.Delete(path);
-                log($"QUARANTINED {path} -> {dest}");
+                log.Warn($"QUARANTINED {path} -> {dest}");
                 return dest;
             }
             catch (Exception ex)
             {
-                log($"Could not quarantine {path}: {ex.Message}");
+                log.Warn($"Could not quarantine {path}: {ex.Message}");
                 return null;
             }
         }

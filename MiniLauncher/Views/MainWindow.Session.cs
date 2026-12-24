@@ -40,16 +40,16 @@ namespace MiniLauncher.Views
                     NetFilter: NetFilterCheckBox.IsChecked == true,
                     KillSwitch: KillSwitchCheckBox.IsChecked == true,
                     BlockTelemetry: TelemetryBlockCheckBox.IsChecked == true);
-                // Record the real running build + settings at each launch, so guard.log always shows which
+                // Record the real running build + settings at each launch, so the log always shows which
                 // version is in use (the Windows installed-apps list is stuck at the installer's 1.1.0).
-                WriteGuardLog($"=== MiniLauncher v{AppInfo.Version} launch — strict={options.Strict}, netFilter={options.NetFilter}, " +
+                Log.Info($"=== MiniLauncher v{AppInfo.Version} launch — strict={options.Strict}, netFilter={options.NetFilter}, " +
                               $"killSwitch={options.KillSwitch}, telemetry={options.BlockTelemetry} ===");
 
-                _tray = new TrayLayer();
+                _tray = new TrayLayer(ShowLogWindow);
                 try
                 {
                     await new GameSession(GameSession.StandardLayers(_tray)).RunAsync(
-                        new SessionContext(exePath, GameLaunch.NewArguments(apiId), options, this, WriteGuardLog));
+                        new SessionContext(exePath, GameLaunch.NewArguments(apiId), options, this, Log));
                 }
                 finally { _hotkeys.Reset(); }
                 Application.Current.Shutdown();
@@ -71,16 +71,14 @@ namespace MiniLauncher.Views
 
         void ISessionView.OnGameStarted()
         {
-            // Show the live log so the player can watch what the guard blocks while playing. The launcher itself
-            // stays in the background to guard the game until it exits.
-            ShowLogWindow();
+            // The launcher stays in the background to guard the game until it exits. The log can be opened from the tray.
             this.Hide();
         }
 
         void ISessionView.OnGameExited(SessionResult result)
         {
             if (result.HasFindings)
-                MessageBox.Show($"{result.Describe()}\n\nLog: {Diagnostics.GuardLogPath}",
+                MessageBox.Show($"{result.Describe()}\n\nLog: {Diagnostics.Files.Folder}",
                                 "MiniLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 

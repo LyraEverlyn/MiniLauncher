@@ -13,9 +13,9 @@ File.Copy(system, game);
 File.Copy(system, bystander);
 int failures = 0;
 
-// Mirror the test output into the launcher's guard.log so the live log window shows it in real time.
+// Mirror the test output into the launcher's log so the live log window shows it in real time.
 string logPath = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "guard.log");
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "logs", "launcher.log");
 void Tee(string msg)
 {
     Console.WriteLine(msg);

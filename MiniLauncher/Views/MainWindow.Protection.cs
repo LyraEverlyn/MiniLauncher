@@ -47,20 +47,20 @@ namespace MiniLauncher.Views
                 if (block)
                 {
                     int found = SensitiveFolderGuard.SensitiveFolders(includeDocuments: false).Count;
-                    var done = await Task.Run(() => SensitiveFolderGuard.Block(includeDocuments: false, WriteGuardLog));
+                    var done = await Task.Run(() => SensitiveFolderGuard.Block(includeDocuments: false, Log));
                     if (found == 0) problem = "Không tìm thấy thư mục trình duyệt hay Discord nào để chặn.";
                     else if (done.Count < found)
                         problem = $"Chỉ chặn được {done.Count}/{found} thư mục. Xem Nhật ký để biết thư mục nào chưa được bảo vệ.";
                 }
                 else
                 {
-                    await Task.Run(() => SensitiveFolderGuard.Restore(WriteGuardLog));
+                    await Task.Run(() => SensitiveFolderGuard.Restore(Log));
                     if (SensitiveFolderGuard.HasBlocks()) problem = "Một số thư mục chưa bỏ chặn được. Xem Nhật ký.";
                 }
             }
             catch (Exception ex)
             {
-                WriteGuardLog($"read-block toggle failed: {ex.Message}");
+                Log.Warn($"read-block toggle failed: {ex.Message}");
                 problem = "Không đổi được mục này. Xem Nhật ký.";
             }
             finally

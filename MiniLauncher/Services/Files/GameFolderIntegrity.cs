@@ -18,7 +18,7 @@ namespace MiniLauncher.Services
         public static readonly string RecordPath = AppPaths.InData("integrity_labeled.txt");
 
         /// <summary>Label each existing folder (and its contents) Low. Records the folders for later restore.</summary>
-        public static List<string> LabelLow(IEnumerable<string> dirs, Action<string> log)
+        public static List<string> LabelLow(IEnumerable<string> dirs, LogSink log)
         {
             var done = new List<string>();
             foreach (string dir in dirs)
@@ -30,14 +30,14 @@ namespace MiniLauncher.Services
                 // file makes it exit non-zero although the folder is mostly labelled, and we must still be able
                 // to undo it. Record incrementally so a crash mid-run keeps the progress already made.
                 done.Add(dir);
-                log(code == 0 ? $"integrity: labelled Low {dir}"
+                log.Info(code == 0 ? $"integrity: labelled Low {dir}"
                               : $"integrity: labelled Low {dir} (icacls exit {code} — some files were skipped)");
                 Record(done, log);
             }
             return done;
         }
 
-        private static void Record(IEnumerable<string> done, Action<string> log)
+        private static void Record(IEnumerable<string> done, LogSink log)
         {
             try
             {
@@ -45,11 +45,11 @@ namespace MiniLauncher.Services
                 var existing = File.Exists(RecordPath) ? File.ReadAllLines(RecordPath) : [];
                 File.WriteAllLines(RecordPath, existing.Union(done, StringComparer.OrdinalIgnoreCase));
             }
-            catch (Exception ex) { log($"integrity: could not write the undo record: {ex.Message}"); }
+            catch (Exception ex) { log.Warn($"integrity: could not write the undo record: {ex.Message}"); }
         }
 
         /// <summary>Restore every recorded folder to the default (Medium) label and clear the record.</summary>
-        public static void Restore(Action<string> log)
+        public static void Restore(LogSink log)
         {
             string[] dirs;
             try { dirs = File.Exists(RecordPath) ? File.ReadAllLines(RecordPath) : []; }
@@ -57,7 +57,7 @@ namespace MiniLauncher.Services
             foreach (string dir in dirs)
             {
                 if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
-                if (SetLevel(dir, "M", log) == 0) log($"integrity: restored Medium {dir}");
+                if (SetLevel(dir, "M", log) == 0) log.Info($"integrity: restored Medium {dir}");
             }
             try { if (File.Exists(RecordPath)) File.Delete(RecordPath); } catch { /* best-effort */ }
         }
@@ -69,7 +69,7 @@ namespace MiniLauncher.Services
             catch { return false; }
         }
 
-        private static int SetLevel(string dir, string level, Action<string> log)
+        private static int SetLevel(string dir, string level, LogSink log)
             => IntegrityLabeler.Set(dir, $"(OI)(CI){level}", log);
     }
 }

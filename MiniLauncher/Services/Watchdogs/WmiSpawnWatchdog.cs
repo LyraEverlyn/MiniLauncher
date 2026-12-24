@@ -50,14 +50,14 @@ namespace MiniLauncher.Services
         private readonly HashSet<int> _protectedPids;
         private readonly bool _killOnDetect;
         private readonly Action<string>? _onAttack;
-        private readonly Action<string> _log;
+        private readonly LogSink _log;
         private ManagementEventWatcher? _watcher;
         private bool _disposed;
 
         /// <param name="protectedPids">PIDs that must never be acted on (the launcher and the game).</param>
         /// <param name="killOnDetect">When true, kill the spawned process and invoke onAttack; otherwise log+warn only.</param>
         /// <param name="onAttack">Called with the reason when an attack is detected and killOnDetect is true (e.g. force-close the game).</param>
-        public WmiSpawnWatchdog(IEnumerable<int> protectedPids, bool killOnDetect, Action<string>? onAttack, Action<string> log)
+        public WmiSpawnWatchdog(IEnumerable<int> protectedPids, bool killOnDetect, Action<string>? onAttack, LogSink log)
         {
             _protectedPids = [.. protectedPids];
             _killOnDetect = killOnDetect;
@@ -75,11 +75,11 @@ namespace MiniLauncher.Services
                 _watcher = new ManagementEventWatcher(query);
                 _watcher.EventArrived += OnProcessStarted;
                 _watcher.Start();
-                _log("WMI spawn watchdog on (catches WMI/COM/scheduled-task process spawns that escape the job)");
+                _log.Info("WMI spawn watchdog on (catches WMI/COM/scheduled-task process spawns that escape the job)");
             }
             catch (Exception ex)
             {
-                _log($"WMI spawn watchdog could not start (continuing without it): {ex.Message}");
+                _log.Warn($"WMI spawn watchdog could not start (continuing without it): {ex.Message}");
                 _watcher = null;
             }
         }
@@ -106,7 +106,7 @@ namespace MiniLauncher.Services
 
                 if (autoKill && _killOnDetect)
                 {
-                    _log($"WMI-SPAWN: {reason}");
+                    _log.Attack($"WMI-SPAWN: {reason}");
                     TryKill(pid, name);
                     _onAttack?.Invoke(reason);
                 }
@@ -114,12 +114,12 @@ namespace MiniLauncher.Services
                 {
                     // A background-service parent (e.g. a scheduled task via svchost) is too common to auto-close
                     // the game on; note it so it shows in the log/evidence, but take no action.
-                    _log($"WMI-SPAWN (note, not acted on — {parentName} also runs legitimate tasks): {reason}");
+                    _log.Info($"WMI-SPAWN (note, not acted on — {parentName} also runs legitimate tasks): {reason}");
                 }
             }
             catch (Exception ex)
             {
-                _log($"WMI spawn watchdog event error: {ex.Message}");
+                _log.Warn($"WMI spawn watchdog event error: {ex.Message}");
             }
         }
 
@@ -135,11 +135,11 @@ namespace MiniLauncher.Services
             {
                 using var p = Process.GetProcessById(pid);
                 p.Kill(entireProcessTree: true);
-                _log($"WMI-SPAWN: killed {name} (pid {pid})");
+                _log.Attack($"WMI-SPAWN: killed {name} (pid {pid})");
             }
             catch (Exception ex)
             {
-                _log($"WMI-SPAWN: could not kill {name} (pid {pid}): {ex.Message}");
+                _log.Attack($"WMI-SPAWN: could not kill {name} (pid {pid}): {ex.Message}");
             }
         }
 

@@ -35,7 +35,7 @@ namespace MiniLauncher.Views
             catch { preExisting = []; }
 
             await new AutoUpdaterService(_prompts).CheckAndApplyUpdateAsync();
-            await new GameFileCheck(_prompts, WriteGuardLog).RunAsync();
+            await new GameFileCheck(_prompts, Log).RunAsync();
             WarnIfGameRunningUnprotected(preExisting);
         }
 
@@ -47,7 +47,7 @@ namespace MiniLauncher.Views
             try
             {
                 if (running.Count == 0) return;
-                WriteGuardLog($"WARNING: game already running outside the launcher ({string.Join(", ", running)}) — unprotected");
+                Log.Warn($"WARNING: game already running outside the launcher ({string.Join(", ", running)}) — unprotected");
                 MessageBox.Show(
                     "Mini World đang chạy NGOÀI launcher nên KHÔNG được bảo vệ (không có guard, firewall hay watchdog).\n\n" +
                     "Để được bảo vệ: hãy thoát game, rồi mở lại bằng nút trong launcher này.\n\n" +
@@ -73,11 +73,11 @@ namespace MiniLauncher.Views
             }
 
             // Ownerless, so it stays visible on its own while the launcher window hides during play.
-            _logWindow = new LogWindow();
+            _logWindow = new LogWindow(Diagnostics.Files);
             _logWindow.Closed += (_, _) => _logWindow = null;
             _logWindow.Show();
         }
 
-        private static void WriteGuardLog(string message) => Diagnostics.Log(message);
+        private static LogSink Log => Diagnostics.Log;
     }
 }
