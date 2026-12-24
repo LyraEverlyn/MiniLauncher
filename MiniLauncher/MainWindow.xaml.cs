@@ -441,6 +441,7 @@ namespace MiniWorldLauncher
                 WmiSpawnWatchdog? spawnWatchdog = null;
                 GameGuard? guard = null;
                 FirewallTray? tray = null;
+                InviteGatewayFirewall? inviteFirewall = null;
                 List<string> sweptWww = [];
                 _sessionStartUtc = DateTime.UtcNow;
                 _activeExeDir = exeDir;
@@ -468,7 +469,16 @@ namespace MiniWorldLauncher
                         // channel is refused from the first connection (the tray can only toggle it afterwards).
                         proxy.BlockInviteChannel = LockdownSettings.InviteBlockOn;
                         if (proxy.BlockInviteChannel)
+                        {
                             WriteGuardLog("Invite channel block ON (saved setting) — team-invite/friend push refused");
+                            // Backup to the proxy's /minilb/ path block: the game fetches the gateway over HTTP
+                            // (proxy can refuse) then opens a RAW socket to it (proxy can't see). Block those
+                            // gateway ports at the WFP layer for the game's exes. Independent of strict mode; a
+                            // failure here never blocks launch. The gateway port is server-supplied, so this is a
+                            // backup — the proxy path match is the primary control.
+                            inviteFirewall = InviteGatewayFirewall.TryStart(
+                                GameGuard.FindGameExecutables(exeDir), InviteGatewayFirewall.DefaultPorts, WriteGuardLog);
+                        }
                         string address = $"http://127.0.0.1:{proxy.Port}";
                         foreach (string name in new[] { "http_proxy", "https_proxy", "all_proxy",
                                                         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" })
@@ -603,6 +613,7 @@ namespace MiniWorldLauncher
                     spawnWatchdog?.Dispose();
                     guard?.Dispose();
                     proxy?.Dispose();
+                    inviteFirewall?.Dispose();
                     _emergencyFirewall?.Dispose();
                     _emergencyFirewall = null;
                 }

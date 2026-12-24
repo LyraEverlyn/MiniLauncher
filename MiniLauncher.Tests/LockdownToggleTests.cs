@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http;
 using MiniLauncher.Services;
 
 namespace MiniLauncher.Tests
@@ -14,6 +16,41 @@ namespace MiniLauncher.Tests
             Assert.DoesNotContain(19702, GameProxy.InvitePorts);
             Assert.Contains(19701, GameProxy.RawGatewayPorts);
             Assert.Contains(19702, GameProxy.RawGatewayPorts);
+        }
+
+        [Fact]
+        public void IsInvitePathMatchesTheMinilbEndpointOnly()
+        {
+            // The push channel (alloc + rpc) all sits under /minilb/, on any host/port. This is the stable signal
+            // the live trace showed we need, because the gateway host:port the server hands out varies.
+            Assert.True(GameProxy.IsInvitePath("/minilb/alloc"));
+            Assert.True(GameProxy.IsInvitePath("/MiniLB/rpc"));        // case-insensitive
+            Assert.True(GameProxy.IsInvitePath("/v2/minilb/alloc"));   // not anchored at the root
+            Assert.False(GameProxy.IsInvitePath("/minilobby/alloc"));  // different endpoint
+            Assert.False(GameProxy.IsInvitePath("/login"));
+            Assert.False(GameProxy.IsInvitePath(""));
+            Assert.False(GameProxy.IsInvitePath(null));
+        }
+
+        [Fact]
+        public async Task ProxyRefusesMinilbPathOnAnyPortWhenInviteBlockOn()
+        {
+            using var proxy = new GameProxy(HostFilter.Default(), _ => { }) { BlockInviteChannel = true };
+            using var handler = new HttpClientHandler { Proxy = new WebProxy($"http://127.0.0.1:{proxy.Port}"), UseProxy = true };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+            // 192.0.2.0/24 is TEST-NET-1 (never routable): if the proxy did NOT refuse first it would try to
+            // connect upstream and we'd see 502/timeout, not 403. A 403 proves it was refused at the proxy by
+            // the /minilb/ path, on a non-19601 port.
+            var resp = await http.GetAsync("http://192.0.2.1:8088/minilb/alloc");
+            Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+        }
+
+        [Fact]
+        public void InviteGatewayFirewallBlocksTheAllocAndRawGatewayPorts()
+        {
+            Assert.Contains(19601, InviteGatewayFirewall.DefaultPorts); // alloc (proxy backup)
+            Assert.Contains(19701, InviteGatewayFirewall.DefaultPorts); // raw ws gateway the game dialed live
+            Assert.Contains(19702, InviteGatewayFirewall.DefaultPorts); // raw ws gateway
         }
 
         [Fact]

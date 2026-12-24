@@ -48,17 +48,24 @@ namespace MiniLauncher.Services
         // Toggleable at runtime so the player can turn it off if the game ever misbehaves without it.
         public bool BlockTelemetry { get; set; } = true;
 
-        // Opt-in "reduce" mode: refuse the team-invite / friend push channel. The push gateway is allocated over
-        // HTTP on port 19601 (ChatPushWebSocketConn -> /minilb/alloc), so refusing that port stops the gateway
-        // being set up. DEFAULT OFF — turning it on means no invites and possibly no friend-online status. It is a
-        // partial defence (the invite RCE path has others), hence a reduce switch, not a full block.
+        // Opt-in "reduce" mode: refuse the team-invite / friend push channel. The push gateway address is fetched
+        // from a "/minilb/" endpoint (alloc + rpc), after which the game opens a RAW socket to the returned
+        // gateway. A live trace showed the alloc does NOT always use port 19601 — the gateway host:port is
+        // server-supplied and changed to 101.44.163.69:19701 — so matching the port alone misses it. We therefore
+        // refuse any request whose PATH is under "/minilb/" (on any host/port), which is the stable signal. The
+        // raw gateway socket itself (19701/19702) is plain TCP this proxy never sees; a WFP firewall
+        // (<see cref="InviteGatewayFirewall"/>) blocks those ports as a backup. DEFAULT OFF.
         public bool BlockInviteChannel { get; set; }
 
-        // Only port 19601 (the HTTP alloc) is visible to this HTTP/HTTPS proxy, so that is all it can refuse — and
-        // per the trace, no alloc reply means no gateway URL. The raw ws gateways 19701/19702 are plain TCP the
-        // proxy never sees; blocking those is a strict-firewall (WFP) job, not done here (documented follow-up).
+        // Kept as a secondary signal (belt-and-suspenders with the path match). The raw gateway ports the game
+        // dials directly are blocked at the WFP layer, not here, since the proxy never sees those sockets.
         public static readonly int[] InvitePorts = { 19601 };
         public static readonly int[] RawGatewayPorts = { 19701, 19702 };
+
+        // The push-channel allocation/RPC endpoints all sit under this path; matching it catches the channel
+        // whatever host or port the server hands out.
+        public static bool IsInvitePath(string? path) =>
+            !string.IsNullOrEmpty(path) && path.Contains("/minilb/", StringComparison.OrdinalIgnoreCase);
 
         /// <param name="onBlocked">Called with the host each time a connection is blocked (watchdog hook).</param>
         public GameProxy(HostFilter filter, Action<string> log, Action<string>? onBlocked = null, bool blockTelemetry = true)
@@ -206,7 +213,9 @@ namespace MiniLauncher.Services
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
-            if (BlockInviteChannel && InvitePorts.Contains(port))
+            // HTTPS can't show the path, so fall back to the port here (alloc/gateway ports). A CONNECT to a raw
+            // gateway port through the proxy is refused too; the raw-socket case is caught by the WFP backup.
+            if (BlockInviteChannel && (InvitePorts.Contains(port) || RawGatewayPorts.Contains(port)))
             {
                 RecordInviteBlock(host, port);
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
@@ -239,15 +248,19 @@ namespace MiniLauncher.Services
         {
             string host;
             int port = 80;
+            string path = "";
             if (Uri.TryCreate(target, UriKind.Absolute, out var uri))
             {
                 host = uri.Host;
                 port = uri.Port > 0 ? uri.Port : 80;
+                path = uri.AbsolutePath;
             }
             else
             {
                 host = HeaderValue(headBytes, "Host") ?? "";
                 (host, port) = SplitHostPort(host, 80);
+                // origin-form request line "GET /path HTTP/1.1" — the path is the target itself
+                if (target.StartsWith('/')) path = target;
             }
 
             if (host.Length == 0) return;
@@ -257,9 +270,9 @@ namespace MiniLauncher.Services
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
-            if (BlockInviteChannel && InvitePorts.Contains(port))
+            if (BlockInviteChannel && (IsInvitePath(path) || InvitePorts.Contains(port)))
             {
-                RecordInviteBlock(host, port);
+                RecordInviteBlock(host, port, IsInvitePath(path) ? path : null);
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
@@ -280,7 +293,10 @@ namespace MiniLauncher.Services
             try
             {
                 var up = upstream.GetStream();
-                await up.WriteAsync(headBytes, _cts.Token); // replay the request bytes already read
+                // Force "Connection: close" so the game cannot reuse this connection for a later request that we
+                // would NOT inspect (we read only the first request, then pump raw bytes). Without this a
+                // keep-alive could smuggle a /minilb/ or telemetry request past the filters on a second request.
+                await up.WriteAsync(ForceConnectionClose(headBytes), _cts.Token);
                 await PumpAsync(client, up);
             }
             finally { Release(upstream); }
@@ -304,6 +320,27 @@ namespace MiniLauncher.Services
             int lineEnd = Array.IndexOf(bytes, (byte)'\r');
             string? line = lineEnd > 0 ? Encoding.ASCII.GetString(bytes, 0, lineEnd) : null;
             return (line, bytes);
+        }
+
+        // Rewrite an already-read HTTP request header block so the connection is not kept alive. Only the header
+        // lines are touched; any request body (which is NOT in headBytes — we stop reading at CRLFCRLF) streams
+        // through the pump unchanged, so Content-Length stays correct.
+        private static byte[] ForceConnectionClose(byte[] headBytes)
+        {
+            string text = Encoding.ASCII.GetString(headBytes);
+            int end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            if (end < 0) return headBytes; // malformed; leave untouched
+            string[] lines = text[..end].Split("\r\n");
+            var kept = new List<string>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i > 0 && (lines[i].StartsWith("Connection:", StringComparison.OrdinalIgnoreCase) ||
+                              lines[i].StartsWith("Proxy-Connection:", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                kept.Add(lines[i]);
+            }
+            kept.Add("Connection: close");
+            return Encoding.ASCII.GetBytes(string.Join("\r\n", kept) + "\r\n\r\n");
         }
 
         private static string? HeaderValue(byte[] headBytes, string name)
@@ -388,12 +425,12 @@ namespace MiniLauncher.Services
 
         // The invite/friend push channel is refused by choice, not because it is an attack, so like telemetry it
         // must not trip the kill callback — just record and log. The game keeps running.
-        private void RecordInviteBlock(string host, int port)
+        private void RecordInviteBlock(string host, int port, string? path = null)
         {
-            string key = $"{host}:{port}";
+            string where = $"{host}:{port}{(path != null ? path : "")}";
             bool isNew;
-            lock (_lock) isNew = _blocked.Add(key);
-            if (isNew) _log($"INVITE CHANNEL BLOCKED {key} (team-invite/friend push; game not closed)");
+            lock (_lock) isNew = _blocked.Add(where);
+            if (isNew) _log($"INVITE CHANNEL BLOCKED {where} (team-invite/friend push; game not closed)");
         }
 
         public void Dispose()

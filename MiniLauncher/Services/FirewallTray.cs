@@ -153,8 +153,9 @@ namespace MiniLauncher.Services
             if (_proxy.BlockInviteChannel)
             {
                 _log("Invite channel block ON (team-invite/friend push refused)");
-                Notify("Đã chặn kênh lời mời/bạn bè (từ lần sau sẽ chặn ngay khi mở game). " +
-                       "Nếu game đã mở kênh này rồi thì mở lại game cho chắc.", Forms.ToolTipIcon.Info);
+                Notify("Đã bật chặn kênh lời mời/bạn bè. Cách chặn đầy đủ (gồm cả chặn cổng gateway) chỉ áp " +
+                       "dụng khi MỞ LẠI game — nếu game đang mở, hãy mở lại. Chỉ coi là chắc chắn chặn được khi " +
+                       "nhật ký hiện dòng 'INVITE CHANNEL BLOCKED'.", Forms.ToolTipIcon.Info);
             }
             else
             {
