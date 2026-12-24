@@ -156,6 +156,39 @@ public sealed class GameSessionTests
         finally { Directory.Delete(dir, true); }
     }
 
+    // Reported by a player: every ordinary session ended with a box listing the telemetry and invite blocks.
+    [Theory]
+    [InlineData("logpost1.miniworldgame.com:443", false)]
+    [InlineData("shequ.miniworldgame.com:19601", false)]
+    [InlineData("payload.example:443", true)]
+    [InlineData("raw.githubusercontent.com:443", true)]
+    public async Task OnlyAnUnexpectedHostIsWorthAMessageAfterPlay(string target, bool message)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = Directory.CreateTempSubdirectory("session").FullName;
+        try
+        {
+            string exe = Path.Combine(dir, GameLaunch.Executable);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
+            using var proxy = new GameProxy(HostFilter.Default(), _ => { }) { BlockInviteChannel = true, OfficialOnly = true };
+            using (var client = new System.Net.Sockets.TcpClient("127.0.0.1", proxy.Port))
+            {
+                await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"CONNECT {target} HTTP/1.1\r\n\r\n"));
+                await new StreamReader(client.GetStream()).ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            var view = new View([]);
+            var log = new List<string>();
+            var context = new SessionContext(exe, "/d /c exit",
+                new LaunchOptions(Strict: false, NetFilter: true, KillSwitch: true, BlockTelemetry: true), view,
+                m => { lock (log) log.Add(m); }) { Proxy = proxy };
+            await new GameSession([new GameLayer((_, _) => { })]).RunAsync(context).WaitAsync(TimeSpan.FromSeconds(60));
+
+            Assert.Equal(message, view.Result!.HasFindings);
+            Assert.Contains(log, l => l.StartsWith("Game exited") && l.Contains("1 hosts blocked"));
+        }
+        finally { await DeleteAsync(dir); }
+    }
+
     [Fact]
     public void TheSummaryListsOnlyWhatWasFound()
     {

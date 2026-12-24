@@ -44,6 +44,7 @@ public sealed class ProxyRuleOrderTests
         Assert.Equal(Refusal, await Send(proxy, request));
         Assert.Equal(["TELEMETRY BLOCKED logpost2.miniworldgame.com (device-info report; game not closed)"], _log);
         Assert.Equal(["logpost2.miniworldgame.com"], proxy.BlockedHosts);
+        Assert.Empty(proxy.UnexpectedHosts);
         Assert.Empty(_attacks);
         Assert.Empty(_unlisted);
     }
@@ -60,6 +61,7 @@ public sealed class ProxyRuleOrderTests
         Assert.Equal(Refusal, await Send(proxy, request));
         Assert.Equal([$"INVITE CHANNEL BLOCKED {where} (team-invite/friend push; game not closed)"], _log);
         Assert.Equal([where], proxy.BlockedHosts);
+        Assert.Empty(proxy.UnexpectedHosts);
         Assert.Empty(_attacks);
     }
 
@@ -79,6 +81,7 @@ public sealed class ProxyRuleOrderTests
         Assert.Equal(Refusal, await Send(proxy, "GET http://raw.githubusercontent.com/a?b=1 HTTP/1.1"));
         Assert.Equal(["raw.githubusercontent.com", "raw.githubusercontent.com"], _attacks);
         Assert.Equal(["NET BLOCKED CONNECT raw.githubusercontent.com:443"], _log);
+        Assert.Equal(["raw.githubusercontent.com"], proxy.UnexpectedHosts);
         Assert.Empty(_unlisted);
     }
 
@@ -90,6 +93,7 @@ public sealed class ProxyRuleOrderTests
         await Send(proxy, "CONNECT payload.example:443 HTTP/1.1");
         Assert.Equal(["NOT OFFICIAL, REFUSED http://payload.example:80/a"], _log);
         Assert.Equal(["payload.example"], _unlisted);
+        Assert.Equal(["payload.example"], proxy.UnexpectedHosts);
         Assert.Empty(_attacks);
     }
 

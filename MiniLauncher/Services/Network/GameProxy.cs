@@ -28,6 +28,7 @@ namespace MiniLauncher.Services
         private readonly Action<string>? _onBlocked;
         private readonly CancellationTokenSource _cts = new();
         private readonly HashSet<string> _blocked = [];
+        private readonly HashSet<string> _unexpected = [];
         private int _connections;
 
         /// <param name="onBlocked">Called with the host each time a payload host is blocked (watchdog hook).</param>
@@ -51,6 +52,13 @@ namespace MiniLauncher.Services
         public IReadOnlyCollection<string> BlockedHosts
         {
             get { lock (_blocked) return _blocked.ToArray(); }
+        }
+
+        /// <summary>The part of <see cref="BlockedHosts"/> worth telling the player about.</summary>
+        /// <seealso cref="Refusal.IsUnexpected"/>
+        public IReadOnlyCollection<string> UnexpectedHosts
+        {
+            get { lock (_blocked) return _unexpected.ToArray(); }
         }
 
         /// <summary>How many connections the proxy accepted — 0 means the game did not use it.</summary>
@@ -101,7 +109,11 @@ namespace MiniLauncher.Services
         private void Report(Refusal refusal)
         {
             bool isNew;
-            lock (_blocked) isNew = _blocked.Add(refusal.Target);
+            lock (_blocked)
+            {
+                isNew = _blocked.Add(refusal.Target);
+                if (refusal.IsUnexpected) _unexpected.Add(refusal.Target);
+            }
             if (isNew) _log(refusal.LogLine);
             if (refusal.Kind == RefusalKind.PayloadHost) _onBlocked?.Invoke(refusal.Target);
             else if (refusal.Kind == RefusalKind.NotOfficial && isNew) OnUnlisted?.Invoke(refusal.Target);
