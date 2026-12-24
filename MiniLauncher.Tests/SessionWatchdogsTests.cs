@@ -15,8 +15,10 @@ public sealed class SessionWatchdogsTests
         {
             var closed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var warned = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var response = SessionWatchdogs.Response(killSwitch, r => closed.TrySetResult(r), r => warned.TrySetResult(r), _ => { });
-            using var watchdogs = new SessionWatchdogs([dir], response, _ => { });
+            IAttackResponse response = killSwitch
+                ? new CloseGameResponse(r => closed.TrySetResult(r), _ => { })
+                : new RescueModeResponse(r => warned.TrySetResult(r), _ => { });
+            using var watchdogs = new SessionWatchdogs([dir], response.OnAttackSign, _ => { });
 
             string dropped = Path.Combine(dir, "payload.exe");
             await File.WriteAllTextAsync(dropped, "x");

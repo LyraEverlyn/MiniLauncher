@@ -11,11 +11,11 @@ namespace MiniLauncher.Tests
         {
             // The proxy only sees the HTTP alloc port; the raw ws gateways are separate (WFP's job), so they must
             // NOT be in the set the proxy claims to block (that was the misleading part the review caught).
-            Assert.Contains(19601, GameProxy.InvitePorts);
-            Assert.DoesNotContain(19701, GameProxy.InvitePorts);
-            Assert.DoesNotContain(19702, GameProxy.InvitePorts);
-            Assert.Contains(19701, GameProxy.RawGatewayPorts);
-            Assert.Contains(19702, GameProxy.RawGatewayPorts);
+            Assert.Contains(19601, InviteChannelRule.Ports);
+            Assert.DoesNotContain(19701, InviteChannelRule.Ports);
+            Assert.DoesNotContain(19702, InviteChannelRule.Ports);
+            Assert.Contains(19701, InviteChannelRule.RawGatewayPorts);
+            Assert.Contains(19702, InviteChannelRule.RawGatewayPorts);
         }
 
         [Fact]
@@ -23,14 +23,14 @@ namespace MiniLauncher.Tests
         {
             // The push channel (alloc + rpc) all sits under /minilb/, on any host/port. This is the stable signal
             // the live trace showed we need, because the gateway host:port the server hands out varies.
-            Assert.True(GameProxy.IsInvitePath("/minilb/alloc"));
-            Assert.True(GameProxy.IsInvitePath("/MiniLB/rpc"));        // case-insensitive
-            Assert.True(GameProxy.IsInvitePath("/v2/minilb/alloc"));   // not anchored at the root
-            Assert.False(GameProxy.IsInvitePath("/minilobby/alloc"));  // different endpoint
-            Assert.True(GameProxy.IsInvitePath("/minigate/gate/"));    // the push WebSocket
-            Assert.False(GameProxy.IsInvitePath("/login"));
-            Assert.False(GameProxy.IsInvitePath(""));
-            Assert.False(GameProxy.IsInvitePath(null));
+            Assert.True(InviteChannelRule.IsInvitePath("/minilb/alloc"));
+            Assert.True(InviteChannelRule.IsInvitePath("/MiniLB/rpc"));        // case-insensitive
+            Assert.True(InviteChannelRule.IsInvitePath("/v2/minilb/alloc"));   // not anchored at the root
+            Assert.False(InviteChannelRule.IsInvitePath("/minilobby/alloc"));  // different endpoint
+            Assert.True(InviteChannelRule.IsInvitePath("/minigate/gate/"));    // the push WebSocket
+            Assert.False(InviteChannelRule.IsInvitePath("/login"));
+            Assert.False(InviteChannelRule.IsInvitePath(""));
+            Assert.False(InviteChannelRule.IsInvitePath(null));
         }
 
         [Fact]
@@ -51,12 +51,12 @@ namespace MiniLauncher.Tests
         {
             // The evidence log must never record the game's own credentials, but must keep the path/host so we
             // can see what delivered a payload.
-            Assert.Equal("http://h/server/friend", GameProxy.SanitizeUrl("http://h/server/friend"));
+            Assert.Equal("http://h/server/friend", RequestHistory.SanitizeUrl("http://h/server/friend"));
             Assert.Equal("http://h/a?uin=123&token=***",
-                GameProxy.SanitizeUrl("http://h/a?uin=123&token=abc123"));
+                RequestHistory.SanitizeUrl("http://h/a?uin=123&token=abc123"));
             Assert.Equal("http://h/a?sign=***&sessionid=***&id=7",
-                GameProxy.SanitizeUrl("http://h/a?sign=deadbeef&sessionid=zzz&id=7"));
-            Assert.DoesNotContain("abc123", GameProxy.SanitizeUrl("http://h/a?access_token=abc123"));
+                RequestHistory.SanitizeUrl("http://h/a?sign=deadbeef&sessionid=zzz&id=7"));
+            Assert.DoesNotContain("abc123", RequestHistory.SanitizeUrl("http://h/a?access_token=abc123"));
         }
 
         [Fact]

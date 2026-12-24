@@ -8,32 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\MiniLauncher\Services\GameGuard.cs" Link="GameGuard.cs" />
-    <Compile Include="..\MiniLauncher\Services\GameProxy.cs" Link="GameProxy.cs" />
-    <Compile Include="..\MiniLauncher\Services\HostFilter.cs" Link="HostFilter.cs" />
-    <Compile Include="..\MiniLauncher\Services\ChatpushRpc.cs" Link="ChatpushRpc.cs" />
-    <Compile Include="..\MiniLauncher\Services\TlsClientHello.cs" Link="TlsClientHello.cs" />
-    <Compile Include="..\MiniLauncher\Services\PersistenceWatchdog.cs" Link="PersistenceWatchdog.cs" />
-    <Compile Include="..\MiniLauncher\Services\SessionWatchdogs.cs" Link="SessionWatchdogs.cs" />
-    <Compile Include="..\MiniLauncher\Services\FileDropWatchdog.cs" Link="FileDropWatchdog.cs" />
-    <Compile Include="..\MiniLauncher\Services\Quarantine.cs" Link="Quarantine.cs" />
-    <Compile Include="..\MiniLauncher\Services\GameManifest.cs" Link="GameManifest.cs" />
-    <Compile Include="..\MiniLauncher\Services\IpAllowlist.cs" Link="IpAllowlist.cs" />
-    <Compile Include="..\MiniLauncher\Services\GameFirewall.cs" Link="GameFirewall.cs" />
-    <Compile Include="..\MiniLauncher\Services\FirewallHelper.cs" Link="FirewallHelper.cs" />
-    <Compile Include="..\MiniLauncher\Services\DevBridgeWatchdog.cs" Link="DevBridgeWatchdog.cs" />
-    <Compile Include="..\MiniLauncher\Services\DataWwwSweeper.cs" Link="DataWwwSweeper.cs" />
-    <Compile Include="..\MiniLauncher\Services\EmergencyController.cs" Link="EmergencyController.cs" />
-    <Compile Include="..\MiniLauncher\Services\EmergencyMode.cs" Link="EmergencyMode.cs" />
-    <Compile Include="..\MiniLauncher\Services\SystemSnapshot.cs" Link="SystemSnapshot.cs" />
-    <Compile Include="..\MiniLauncher\Services\SosSequence.cs" Link="SosSequence.cs" />
-    <Compile Include="..\MiniLauncher\Services\IntegrityLabeler.cs" Link="IntegrityLabeler.cs" />
-    <Compile Include="..\MiniLauncher\Services\MandatoryLabel.cs" Link="MandatoryLabel.cs" />
-    <Compile Include="..\MiniLauncher\Services\SensitiveFolderGuard.cs" Link="SensitiveFolderGuard.cs" />
-    <Compile Include="..\MiniLauncher\Services\InviteGatewayFirewall.cs" Link="InviteGatewayFirewall.cs" />
+    <!-- The app's logic, compiled in directly. Views are left out, so Models and Services cannot depend on WPF. -->
+    <Compile Include="..\MiniLauncher\Models\**\*.cs" LinkBase="Models" />
+    <Compile Include="..\MiniLauncher\Services\**\*.cs" LinkBase="Services" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="System.Management" Version="9.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />

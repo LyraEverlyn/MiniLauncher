@@ -10,7 +10,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\MiniLauncher\Services\GameGuard.cs" Link="GameGuard.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\Processes\GameGuard.cs" Link="GameGuard.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\Processes\GameGuard.Native.cs" Link="GameGuard.Native.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\Processes\NormalUserToken.cs" Link="NormalUserToken.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\Processes\ProcessImage.cs" Link="ProcessImage.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\App\GameInstall.cs" Link="GameInstall.cs" />
   </ItemGroup>
 
 </Project>

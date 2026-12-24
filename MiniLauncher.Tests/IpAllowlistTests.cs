@@ -54,7 +54,7 @@ public sealed class IpAllowlistTests
     public void CidrContainmentMatchesPrefix(string ip, string cidr, bool expected)
     {
         var range = IpRange.ParseCidr(cidr);
-        uint value = IpAllowlist.ToUInt32(IPAddress.Parse(ip));
+        uint value = IpRange.ToUInt32(IPAddress.Parse(ip));
         bool contained = (value & range.Mask) == (range.Network & range.Mask);
         Assert.Equal(expected, contained);
     }
@@ -87,7 +87,8 @@ public sealed class GameFirewallLayoutTests
     [InlineData("FWPM_NET_EVENT2", 120, "appIdData", 72)]
     public void StructuresMatchWindows(string name, int size, string field, int offset)
     {
-        var type = typeof(GameFirewall).GetNestedType(name, System.Reflection.BindingFlags.NonPublic)!;
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic;
+        var type = (typeof(WfpSession).GetNestedType(name, hidden) ?? typeof(GameFirewall).GetNestedType(name, hidden))!;
         Assert.Equal(size, System.Runtime.InteropServices.Marshal.SizeOf(type));
         Assert.Equal(offset, (int)System.Runtime.InteropServices.Marshal.OffsetOf(type, field));
     }
