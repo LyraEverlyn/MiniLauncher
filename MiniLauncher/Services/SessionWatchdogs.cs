@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace MiniLauncher.Services
 {
     /// <summary>
@@ -10,6 +12,8 @@ namespace MiniLauncher.Services
         private readonly FileDropWatchdog _drop;
         private readonly PersistenceWatchdog _persistence;
         private readonly DevBridgeWatchdog _devBridge;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Action<string> _log;
 
         /// <summary>Why the dev-bridge connection was cut, or null.</summary>
         public string? DevBridgeContact => _devBridge.ContactReason;
@@ -17,10 +21,11 @@ namespace MiniLauncher.Services
         /// <param name="onAttack">Called with the reason after a clear attack sign was quarantined.</param>
         public SessionWatchdogs(IReadOnlyCollection<string> watchDirs, Action<string> onAttack, Action<string> log)
         {
+            _log = log;
             log($"Watching for dropped files in: {string.Join(", ", watchDirs)}");
             _drop = new FileDropWatchdog(watchDirs, (path, reason) =>
             {
-                Quarantine.Isolate(path, log);
+                IsolateUntilGone(path);
                 onAttack(reason);
             });
 
@@ -29,7 +34,7 @@ namespace MiniLauncher.Services
             _persistence = new PersistenceWatchdog(hit =>
             {
                 log($"PERSISTENCE: {hit.Reason}");
-                if (hit.IsFile) Quarantine.Isolate(hit.Target, log);
+                if (hit.IsFile) IsolateUntilGone(hit.Target);
                 if (hit.ForceClose) onAttack(hit.Reason);
             }, log);
 
@@ -55,8 +60,32 @@ namespace MiniLauncher.Services
             warn(reason);
         };
 
+        // A file that is still being written is locked and cannot be moved yet. Each file is reported only once, so
+        // keep trying for the whole session: in rescue mode the game stays open and could otherwise use it.
+        private void IsolateUntilGone(string path)
+        {
+            if (Quarantine.Isolate(path, _log) != null || !File.Exists(path)) return;
+            CancellationToken stop = _stop.Token;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (File.Exists(path))
+                    {
+                        await Task.Delay(500, stop);
+                        if (Quarantine.Isolate(path, _ => { }) is { } moved) _log($"QUARANTINED {path} -> {moved}");
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    _log($"NOT quarantined, still locked when the game closed: {path}");
+                }
+            });
+        }
+
         public void Dispose()
         {
+            _stop.Cancel();
             _drop.Dispose();
             _persistence.Dispose();
             _devBridge.Dispose();
