@@ -18,6 +18,7 @@
     <Compile Include="..\MiniLauncher\Services\GameFirewall.cs" Link="GameFirewall.cs" />
     <Compile Include="..\MiniLauncher\Services\FirewallHelper.cs" Link="FirewallHelper.cs" />
     <Compile Include="..\MiniLauncher\Services\DevBridgeWatchdog.cs" Link="DevBridgeWatchdog.cs" />
+    <Compile Include="..\MiniLauncher\Services\DataWwwSweeper.cs" Link="DataWwwSweeper.cs" />
   </ItemGroup>
 
   <ItemGroup>

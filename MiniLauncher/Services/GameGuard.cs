@@ -32,6 +32,26 @@ namespace MiniLauncher.Services
         public static string[] FindGameExecutables(string gameDir) =>
             GameExecutables.Select(name => Path.Combine(gameDir, name)).Where(File.Exists).ToArray();
 
+        /// <summary>
+        /// Names (without .exe) of game processes currently running. When the launcher has just opened and sees
+        /// the game already running, the game was started OUTSIDE the launcher and so has none of its protection.
+        /// </summary>
+        public static List<string> RunningGameProcessNames()
+        {
+            var found = new List<string>();
+            foreach (string exe in GameExecutables)
+            {
+                string stem = Path.GetFileNameWithoutExtension(exe);
+                try
+                {
+                    if (System.Diagnostics.Process.GetProcessesByName(stem).Length > 0 && !found.Contains(stem))
+                        found.Add(stem);
+                }
+                catch { /* a process may exit mid-enumeration — ignore */ }
+            }
+            return found;
+        }
+
         // The game legitimately opens the system web browser for community links (gFunc_openBrowserUrl). Those
         // are not an attack, so when a foreign child is one of these — and it is the real installed browser,
         // not something dropped into the game folder under a browser's name — it is left alone instead of
@@ -63,6 +83,9 @@ namespace MiniLauncher.Services
 
         /// <summary>Set when the watchdog force-closed the game; names what tripped it.</summary>
         public string? KillReason { get; private set; }
+
+        /// <summary>PID of the game process the guard started (0 until it is created).</summary>
+        public int GamePid { get; private set; }
 
         private GameGuard(Action<string> log, bool killOnForeign)
         {
@@ -176,6 +199,7 @@ namespace MiniLauncher.Services
                         EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out var process))
                     throw new Win32Exception();
 
+                GamePid = (int)process.dwProcessId;
                 CloseHandle(process.hThread);
                 CloseHandle(process.hProcess);
             }

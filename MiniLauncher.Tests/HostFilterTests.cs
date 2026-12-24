@@ -17,6 +17,8 @@ public sealed class HostFilterTests
     [InlineData("webhook.site")]
     [InlineData("canary.discord.com")]
     [InlineData("random.trycloudflare.com")]
+    [InlineData("moon.freesrv.com")]
+    [InlineData("freesrv.com")]
     public void DefaultBlocksPayloadHosts(string host) =>
         Assert.False(HostFilter.Default().IsAllowed(host));
 

@@ -16,6 +16,26 @@ namespace MiniWorldLauncher
         {
             await AutoUpdaterService.CheckAndApplyUpdateAsync();
             await VerifyGameFilesAsync();
+            WarnIfGameRunningUnprotected();
+        }
+
+        // If the game is already running when the launcher opens, it was started OUTSIDE the launcher and so has
+        // none of its protection (no guard, no firewall, no watchdogs). Warn so the player can close it and
+        // re-launch through the launcher.
+        private void WarnIfGameRunningUnprotected()
+        {
+            try
+            {
+                var running = GameGuard.RunningGameProcessNames();
+                if (running.Count == 0) return;
+                WriteGuardLog($"WARNING: game already running outside the launcher ({string.Join(", ", running)}) — unprotected");
+                MessageBox.Show(
+                    "Mini World đang chạy NGOÀI launcher nên KHÔNG được bảo vệ (không có guard, firewall hay watchdog).\n\n" +
+                    "Để được bảo vệ: hãy thoát game, rồi mở lại bằng nút trong launcher này.\n\n" +
+                    $"Tiến trình đang chạy: {string.Join(", ", running)}",
+                    "Game đang chạy không được bảo vệ", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch { /* best-effort warning only */ }
         }
 
         // Checks the game folder against the trusted baseline (if one was captured) and warns if immutable
@@ -169,10 +189,26 @@ namespace MiniWorldLauncher
                 FileDropWatchdog? dropWatchdog = null;
                 PersistenceWatchdog? persistenceWatchdog = null;
                 DevBridgeWatchdog? devBridgeWatchdog = null;
+                WmiSpawnWatchdog? spawnWatchdog = null;
                 GameGuard? guard = null;
                 FirewallTray? tray = null;
+                List<string> sweptWww = [];
                 try
                 {
+                    // Before the game process is created, sweep its data\www cache for a file the game would
+                    // load+run at startup (the persistence trick an in-game payload uses to re-run itself every
+                    // launch). Any such file is quarantined so this launch cannot load it. Runs regardless of the
+                    // toggles because it is a pre-launch cleanup, not an active kill.
+                    var dataDirs = new List<string>();
+                    foreach (string id in new[] { "410", "999", "110" })
+                    {
+                        string d = Path.Combine(appDataPath, $"miniworddata{id}");
+                        if (Directory.Exists(d)) dataDirs.Add(d);
+                    }
+                    sweptWww = DataWwwSweeper.Sweep(dataDirs, p => Quarantine.Isolate(p, WriteGuardLog), WriteGuardLog);
+                    if (sweptWww.Count > 0)
+                        WriteGuardLog($"data\\www pre-launch sweep quarantined {sweptWww.Count} suspicious file(s)");
+
                     // Start the local filtering proxy and point the game's network at it. Done before the game
                     // process is created so the child inherits the proxy environment variables. In kill-switch
                     // mode a blocked host force-closes the game.
@@ -189,6 +225,15 @@ namespace MiniWorldLauncher
 
                     WriteGuardLog($"Game started, strict={strict}, netFilter={netFilter}, killSwitch={killSwitch}");
                     guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog, killOnForeign: killSwitch);
+
+                    // Catch processes spawned through WMI/COM/scheduled task, which are NOT children of the game
+                    // and so slip past the job object entirely. It always logs+warns; in kill-switch mode it also
+                    // kills the spawned process and force-closes the game.
+                    spawnWatchdog = new WmiSpawnWatchdog(
+                        new[] { Environment.ProcessId, guard.GamePid },
+                        killOnDetect: killSwitch,
+                        onAttack: killSwitch ? reason => guard!.KillAll(reason) : null,
+                        WriteGuardLog);
 
                     // In kill-switch mode, a dropped executable (or a loose hotfix/debug script) is quarantined
                     // (moved out of the folder so it cannot be run/reloaded later) and the game is force-closed.
@@ -245,9 +290,15 @@ namespace MiniWorldLauncher
                         $"{blockedHosts.Count} hosts blocked, proxy saw {proxy?.ConnectionCount ?? 0} connections");
 
                     string? devBridgeContact = devBridgeWatchdog?.ContactReason;
-                    if (guard.KillReason != null || blocked.Count > 0 || blockedHosts.Count > 0 || devBridgeContact != null)
+                    if (guard.KillReason != null || blocked.Count > 0 || blockedHosts.Count > 0
+                        || devBridgeContact != null || sweptWww.Count > 0)
                     {
                         var parts = new System.Collections.Generic.List<string>();
+                        if (sweptWww.Count > 0)
+                            parts.Add($"Removed {sweptWww.Count} suspicious file(s) from the game's data\\www cache " +
+                                "before launch (quarantined for review):\n" +
+                                string.Join("\n", sweptWww.Take(10).Select(p => "  " + p)) +
+                                (sweptWww.Count > 10 ? $"\n  …(+{sweptWww.Count - 10} more)" : ""));
                         if (guard.KillReason != null)
                             parts.Add($"The game was force-closed because {guard.KillReason}.");
                         if (devBridgeContact != null)
@@ -269,6 +320,7 @@ namespace MiniWorldLauncher
                     dropWatchdog?.Dispose();
                     persistenceWatchdog?.Dispose();
                     devBridgeWatchdog?.Dispose();
+                    spawnWatchdog?.Dispose();
                     guard?.Dispose();
                     proxy?.Dispose();
                 }

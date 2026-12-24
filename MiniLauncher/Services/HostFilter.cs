@@ -34,6 +34,11 @@ namespace MiniLauncher.Services
             "api.telegram.org", "telegram.org", "webhook.site", "requestbin.com", "pipedream.net",
             "beeceptor.com", "interactsh.com", "oast.fun", "oast.online", "oast.pro", "burpcollaborator.net",
             "discordapp.com", "discord.gg", "canary.discord.com", "ptb.discord.com",
+            // MoonExec cheat-injector payload host: injectdll.exe fetches its DLL from moon.freesrv.com
+            // (/api/v1/payload). The game never uses it. NOTE: this only covers traffic that goes through the
+            // game proxy — the injector is usually a SEPARATE process, so this is defence-in-depth, not a full
+            // block; a machine-wide block (hosts file / firewall) would be needed to stop the injector itself.
+            "freesrv.com",
         ];
 
         // The official Mini World domains read from the decompiled game scripts. Not exhaustive: some roots
