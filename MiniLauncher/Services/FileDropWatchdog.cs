@@ -69,6 +69,28 @@ namespace MiniLauncher.Services
             }
         }
 
+        /// <summary>
+        /// Classifies a file that already exists (as opposed to one appearing live). Returns a human reason if it
+        /// is one of the attack signals this watchdog reacts to, or null if it looks legitimate. Shared with the
+        /// pre-launch sweep (DataWwwSweeper) so a loader planted during an earlier UNPROTECTED session — which
+        /// the live FileSystemWatcher never saw because it was already on disk at launch — is caught too, by the
+        /// exact same rules.
+        /// </summary>
+        public static string? ClassifyExisting(string path)
+        {
+            string name = Path.GetFileName(path);
+            if (DangerousExtensions.Contains(Path.GetExtension(name)))
+                return $"an executable in the game data: {path}";
+            if (InjectionFiles.Contains(name))
+                return $"a code-injection loader file: {path}";
+            if (EmptyWhenBenign.Contains(name) && HasContent(path))
+                return $"a hotfix file with content: {path}";
+            if (Path.GetExtension(name).Equals(".list", StringComparison.OrdinalIgnoreCase)
+                && ContainsExecutableLua(path))
+                return $"a .list config file that contains executable code: {path}";
+            return null;
+        }
+
         private void OnChanged(object sender, FileSystemEventArgs e)
         {
             string name = Path.GetFileName(e.Name ?? "");

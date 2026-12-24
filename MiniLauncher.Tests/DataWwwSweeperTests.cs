@@ -97,6 +97,55 @@ public sealed class DataWwwSweeperTests : IDisposable
     }
 
     [Theory]
+    [InlineData("data/http/ma", "ai_hotfix.lua")]
+    [InlineData("data/temp/block_test_cfg", "Block_Cfg.lua")]
+    public void QuarantinesAPlantedLooseLoader(string rel, string name)
+    {
+        string dir = Path.Combine(_root, rel.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, name);
+        File.WriteAllText(file, "os.execute('x')");
+        var swept = Sweep();
+        Assert.Contains(file, swept);
+    }
+
+    [Fact]
+    public void QuarantinesDebugFilesAtTheDataRoot()
+    {
+        string file = Path.Combine(_root, "debug.cmd");
+        File.WriteAllText(file, "gm");
+        Assert.Contains(file, Sweep());
+    }
+
+    [Fact]
+    public void ContentScansListFilesButLeavesCleanOnesAlone()
+    {
+        string photo = Path.Combine(_root, "data", "http", "photo");
+        Directory.CreateDirectory(photo);
+        string clean = Path.Combine(photo, "ok.list");
+        File.WriteAllText(clean, "{[\"LocalRemoteConfigDataKey\"]=\"abc\"}");
+        string bad = Path.Combine(photo, "evil.list");
+        File.WriteAllText(bad, "{x=loadstring(\"print(1)\")}");
+        var swept = Sweep();
+        Assert.Contains(bad, swept);
+        Assert.DoesNotContain(clean, swept);
+        Assert.True(File.Exists(clean));
+    }
+
+    [Fact]
+    public void LeavesAnEmptyHotfixAloneButCatchesAFilledOne()
+    {
+        string ma = Path.Combine(_root, "data", "http", "ma");
+        Directory.CreateDirectory(ma);
+        string hotfix = Path.Combine(ma, "dev_hotfix.lua");
+        File.WriteAllText(hotfix, "");          // game pre-creates it empty — benign
+        Assert.Empty(Sweep());
+        Assert.True(File.Exists(hotfix));
+        File.WriteAllText(hotfix, "payload");   // given content — now suspicious
+        Assert.Contains(hotfix, Sweep());
+    }
+
+    [Theory]
     [InlineData("config.data2", true)]
     [InlineData("conn.data2", false)]
     [InlineData("foo.data2", false)]      // unknown stem, not an auto-run loader

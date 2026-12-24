@@ -37,10 +37,29 @@ namespace MiniLauncher.Services
             ".wsf", ".wsh", ".msi", ".msp", ".hta", ".cpl", ".jar", ".pif", ".reg", ".sys", ".drv", ".lua",
         };
 
+        // Subtrees under a player-data folder that hold files the main (unsandboxed) VM loads+runs at startup.
+        // Each is small relative to the whole data folder, so scanning them at launch stays cheap — the large
+        // per-map w&lt;id&gt; folders are deliberately NOT walked.
+        private static readonly string[] LoaderSubtrees =
+        [
+            Path.Combine("data", "http", "ma"),          // dev_hotfix.lua / ai_hotfix.lua and other hotfix loaders
+            Path.Combine("data", "http", "photo"),       // *.list config (plaintext, content-scanned)
+            Path.Combine("data", "temp", "block_test_cfg"), // Block_Cfg.lua
+        ];
+
         /// <summary>
-        /// Sweeps the <c>data\www</c> cache under each of <paramref name="dataDirs"/>. For every suspicious
-        /// file it calls <paramref name="quarantine"/> (which should move the file aside and return its new
-        /// path, or null if it could not). Returns the original paths that were quarantined.
+        /// Before launch, sweeps each player-data folder in <paramref name="dataDirs"/> for a file the game would
+        /// load and run at startup. Two kinds:
+        /// <list type="bullet">
+        /// <item>the <c>data\www</c> auto-run cache (loader-name <c>.data</c>/<c>.data2</c> or any program/script);</item>
+        /// <item>the loose unsandboxed loaders elsewhere (hotfix / Block_Cfg / debug.test / debug.cmd / <c>*.list</c>
+        /// with injected code), using the SAME rules as the live watchdog.</item>
+        /// </list>
+        /// This closes the gap where such a loader was planted during an earlier session that ran OUTSIDE the
+        /// launcher: the live FileSystemWatcher only sees files that appear while it is running, so a loader
+        /// already on disk at launch would otherwise be loaded before anything noticed. For every match it calls
+        /// <paramref name="quarantine"/> (move aside, return the new path or null) and returns the original paths
+        /// quarantined.
         /// </summary>
         public static List<string> Sweep(IEnumerable<string> dataDirs, Func<string, string?> quarantine, Action<string> log)
         {
@@ -48,22 +67,45 @@ namespace MiniLauncher.Services
             foreach (string dataDir in dataDirs)
             {
                 if (string.IsNullOrEmpty(dataDir)) continue;
-                string wwwDir = Path.Combine(dataDir, "data", "www");
-                if (!Directory.Exists(wwwDir)) continue;
 
-                IEnumerable<string> files;
-                try { files = Directory.EnumerateFiles(wwwDir, "*", SearchOption.AllDirectories); }
-                catch (Exception ex) { log($"(data\\www sweep could not list {wwwDir}: {ex.Message})"); continue; }
+                // 1. data\www auto-run cache (our own stem/extension rule).
+                SweepTree(Path.Combine(dataDir, "data", "www"), IsSuspicious, quarantine, log, quarantined);
 
-                foreach (string file in files)
+                // 2. the loose main-VM loader subtrees (shared watchdog rules).
+                foreach (string rel in LoaderSubtrees)
+                    SweepTree(Path.Combine(dataDir, rel),
+                              p => FileDropWatchdog.ClassifyExisting(p) != null, quarantine, log, quarantined);
+
+                // 3. the data-folder root itself (top level only) for debug.test / debug.cmd / win_hotfix.txt.
+                try
                 {
-                    if (!IsSuspicious(file)) continue;
-                    log($"data\\www sweep: suspicious cache file {file}");
-                    string? dest = quarantine(file);
-                    if (dest != null) quarantined.Add(file);
+                    foreach (string file in Directory.EnumerateFiles(dataDir, "*", SearchOption.TopDirectoryOnly))
+                        if (FileDropWatchdog.ClassifyExisting(file) != null)
+                            Quarantine(file, quarantine, log, quarantined);
                 }
+                catch { /* a missing/locked root is not fatal */ }
             }
             return quarantined;
+        }
+
+        private static void SweepTree(string dir, Func<string, bool> isSuspicious,
+            Func<string, string?> quarantine, Action<string> log, List<string> quarantined)
+        {
+            if (!Directory.Exists(dir)) return;
+            IEnumerable<string> files;
+            try { files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories); }
+            catch (Exception ex) { log($"(pre-launch sweep could not list {dir}: {ex.Message})"); return; }
+
+            foreach (string file in files)
+                if (isSuspicious(file))
+                    Quarantine(file, quarantine, log, quarantined);
+        }
+
+        private static void Quarantine(string file, Func<string, string?> quarantine, Action<string> log, List<string> quarantined)
+        {
+            log($"pre-launch sweep: suspicious file {file}");
+            string? dest = quarantine(file);
+            if (dest != null) quarantined.Add(file);
         }
 
         /// <summary>
