@@ -26,19 +26,28 @@ namespace MiniLauncher.Services
             foreach (string dir in dirs)
             {
                 if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
-                if (SetLevel(dir, "L", log)) { done.Add(dir); log($"integrity: labelled Low {dir}"); }
-            }
-            if (done.Count > 0)
-            {
-                try
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(RecordPath)!);
-                    var existing = File.Exists(RecordPath) ? File.ReadAllLines(RecordPath) : [];
-                    File.WriteAllLines(RecordPath, existing.Union(done, StringComparer.OrdinalIgnoreCase));
-                }
-                catch (Exception ex) { log($"integrity: could not write the undo record: {ex.Message}"); }
+                int code = SetLevel(dir, "L", log);
+                if (code < 0) continue; // icacls never ran — nothing was changed, so do not record it
+                // Record a folder that was attempted even if icacls returned non-zero: with /C a single locked
+                // file makes it exit non-zero although the folder is mostly labelled, and we must still be able
+                // to undo it. Record incrementally so a crash mid-run keeps the progress already made.
+                done.Add(dir);
+                log(code == 0 ? $"integrity: labelled Low {dir}"
+                              : $"integrity: labelled Low {dir} (icacls exit {code} — some files were skipped)");
+                Record(done, log);
             }
             return done;
+        }
+
+        private static void Record(IEnumerable<string> done, Action<string> log)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(RecordPath)!);
+                var existing = File.Exists(RecordPath) ? File.ReadAllLines(RecordPath) : [];
+                File.WriteAllLines(RecordPath, existing.Union(done, StringComparer.OrdinalIgnoreCase));
+            }
+            catch (Exception ex) { log($"integrity: could not write the undo record: {ex.Message}"); }
         }
 
         /// <summary>Restore every recorded folder to the default (Medium) label and clear the record.</summary>
@@ -50,7 +59,7 @@ namespace MiniLauncher.Services
             foreach (string dir in dirs)
             {
                 if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
-                if (SetLevel(dir, "M", log)) log($"integrity: restored Medium {dir}");
+                if (SetLevel(dir, "M", log) == 0) log($"integrity: restored Medium {dir}");
             }
             try { if (File.Exists(RecordPath)) File.Delete(RecordPath); } catch { /* best-effort */ }
         }
@@ -62,7 +71,13 @@ namespace MiniLauncher.Services
             catch { return false; }
         }
 
-        private static bool SetLevel(string dir, string level, Action<string> log)
+        /// <summary>
+        /// Runs icacls to set the integrity level of a folder tree. Returns the process exit code, or -1 if the
+        /// process could not even be started. The caller decides what a non-zero code means (with /C it can be
+        /// non-zero while the folder is mostly labelled).
+        /// NOTE: this blocks until icacls exits and can take minutes on a large tree — call it off the UI thread.
+        /// </summary>
+        private static int SetLevel(string dir, string level, Action<string> log)
         {
             try
             {
@@ -77,14 +92,22 @@ namespace MiniLauncher.Services
                     RedirectStandardError = true,
                 };
                 using var p = Process.Start(psi);
-                if (p == null) return false;
+                if (p == null) return -1;
+                // Drain both pipes concurrently BEFORE WaitForExit: icacls can print a line per skipped file and
+                // a full pipe buffer would otherwise deadlock (it blocks writing, we block waiting).
+                var stdout = p.StandardOutput.ReadToEndAsync();
+                var stderr = p.StandardError.ReadToEndAsync();
                 p.WaitForExit();
-                return p.ExitCode == 0;
+                string err = stderr.GetAwaiter().GetResult();
+                _ = stdout.GetAwaiter().GetResult();
+                if (p.ExitCode != 0 && !string.IsNullOrWhiteSpace(err))
+                    log($"integrity: icacls notes for {dir}: {err.Trim().Split('\n').LastOrDefault()?.Trim()}");
+                return p.ExitCode;
             }
             catch (Exception ex)
             {
                 log($"integrity: icacls failed for {dir}: {ex.Message}");
-                return false;
+                return -1;
             }
         }
     }

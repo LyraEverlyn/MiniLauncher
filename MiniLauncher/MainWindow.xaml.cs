@@ -374,6 +374,22 @@ namespace MiniWorldLauncher
 
         private static void WriteGuardLog(string message) => Diagnostics.Log(message);
 
+        private string? _origLaunchText;
+        /// <summary>Show a one-line status on the (disabled) Launch button during a slow step; null restores it.</summary>
+        private void SetLaunchStatus(string? status)
+        {
+            if (status != null)
+            {
+                _origLaunchText ??= LaunchButton.Content as string;
+                LaunchButton.Content = status;
+            }
+            else if (_origLaunchText != null)
+            {
+                LaunchButton.Content = _origLaunchText;
+                _origLaunchText = null;
+            }
+        }
+
         private string GenerateHex(int bytesCount)
         {
             byte[] randomBytes = new byte[bytesCount];
@@ -457,7 +473,14 @@ namespace MiniWorldLauncher
                     {
                         var toLabel = new List<string> { exeDir };
                         toLabel.AddRange(dataDirs);
-                        var labelled = GameFolderIntegrity.LabelLow(toLabel, WriteGuardLog);
+                        // First-run labelling walks every game file (tens of thousands) and can take minutes.
+                        // Run it OFF the UI thread so the launcher window keeps pumping messages — otherwise the
+                        // frozen message queue overflows and the process crashes with Win32 1816 "Not enough
+                        // quota" (seen on device). The Launch button is already disabled for the whole launch.
+                        WriteGuardLog("Low-integrity: labelling game folders (one-time, this can take a few minutes)…");
+                        SetLaunchStatus("Đang khoá thư mục game (lần đầu, có thể mất vài phút)…");
+                        var labelled = await Task.Run(() => GameFolderIntegrity.LabelLow(toLabel, WriteGuardLog));
+                        SetLaunchStatus(null);
                         WriteGuardLog($"Low-integrity: labelled {labelled.Count} game folder(s) so the Low game can still write");
                     }
 

@@ -36,6 +36,19 @@ namespace MiniLauncher
             if (args.Length >= 1 && (args[0] == "--make-manifest" || args[0] == "--verify-manifest"))
                 return RunManifestCommand(args);
 
+            // Single-instance: only one launcher window at a time. A second one would race the first (it would
+            // re-label the game folders, false-warn that the game the first one started is "running outside the
+            // launcher", and could start a second game). Held only for the GUI, not the headless/helper paths.
+            using var singleInstance = new System.Threading.Mutex(initiallyOwned: true,
+                @"Global\MiniLauncher_SingleInstance", out bool isOnlyInstance);
+            if (!isOnlyInstance)
+            {
+                System.Windows.MessageBox.Show(
+                    "MiniLauncher đang mở rồi. Hãy dùng cửa sổ đang chạy (nếu không thấy, kiểm tra khay hệ thống).",
+                    "MiniLauncher", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                return 0;
+            }
+
             var app = new App();
             app.InitializeComponent();
             return app.Run();
