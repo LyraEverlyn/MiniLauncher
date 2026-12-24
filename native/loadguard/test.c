@@ -137,6 +137,24 @@ int main(int argc, char **argv)
         run(L, "pcall(safe, input) pcall(totable, input)");
         check(report[1] == refused + 2, crashes[i]);
     }
+    /* Not Lua at all: the same answer as without the guard, and no report. */
+    static const char *invalid[] = {"error:auth_fail", "{\"a\":1}", "<html>", "{", "404 not found"};
+    for (int i = 0; i < (int)(sizeof invalid / sizeof *invalid); i++)
+    {
+        LONG refused = report[1];
+        char answer[2][256] = {"", ""};
+        with_text(L, invalid[i], strlen(invalid[i]));
+        for (int g = 0; g < 2; g++)
+        {
+            guard(g);
+            const char *a = run(L, "local f, e = loadstring('do local ret =\\n' .. input .. '\\n\\nreturn ret end') return tostring(f) .. e");
+            strncpy(answer[g], a ? a : "error", 255);
+        }
+        check(!strncmp(answer[0], "nil", 3) && !strcmp(answer[0], answer[1]) && report[1] == refused, invalid[i]);
+    }
+    /* Refused code answers nil and a message too, with nothing left over from compiling it. */
+    const char *n = run(L, "local n = select('#', loadstring('return f()')) return tostring(n) .. type((loadstring('return f()')))");
+    check(n && !strcmp(n, "2nil"), "what refused code returns");
     const char *r = run(L, "pwned = nil pcall(totable, '(function() pwned = true end)()') return pwned and 'yes' or 'no'");
     check(r && !strcmp(r, "no"), "StrToTable attack");
 

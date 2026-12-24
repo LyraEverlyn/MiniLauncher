@@ -53,6 +53,12 @@ int __cdecl loadguard(void *L, const char *text, u32 length, const char *name)
     if (wrapped ? ends && is_data(s + (s[12] == '=' ? 13 : 14), tail, 1) : is_data(s + 7, s + length, 0))
         return real(L, text, length, name);
 
+    /* Text that is not even valid Lua, such as a server's "error:auth_fail", could never run: answer as Lua would and
+       do not report it. This only compiles the text. What does compile is code, so it is refused; the compiled function
+       stays on the stack below the error, where loadstring ignores it. */
+    int status = real(L, text, length, name);
+    if (status) return status;
+
     u32 number = (u32)__sync_add_and_fetch(&report->refused, 1);
     struct slot *slot = &report->slots[(number - 1) % SLOTS];
     slot->number = 0;
