@@ -5,12 +5,14 @@
         Height="480"
         Width="780"
         MinHeight="240"
-        MinWidth="420"
-        Background="#141414"
+        MinWidth="620"
+        Background="{DynamicResource InkBrush}"
+        Foreground="White"
+        FontFamily="{DynamicResource UiFont}"
         WindowStartupLocation="CenterScreen"
         Icon="/Assets/Icons/icon.ico">
 
-    <Grid Margin="10">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -18,56 +20,55 @@
         </Grid.RowDefinitions>
 
         <!-- TOOLBAR -->
-        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
+        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
             <TextBlock DockPanel.Dock="Left"
-                       Text="Khiên chặn gì sẽ hiện ở đây theo thời gian thực"
-                       Foreground="#A0A0A0"
-                       FontSize="12"
+                       Text="Nhật ký bảo vệ"
+                       FontSize="16"
+                       FontWeight="Bold"
                        VerticalAlignment="Center"/>
 
-            <CheckBox x:Name="TopMostCheck"
-                      DockPanel.Dock="Right"
-                      Content="Luôn trên cùng"
-                      Foreground="#D0D0D0"
-                      FontSize="12"
-                      VerticalAlignment="Center"
-                      Margin="12,0,0,0"
-                      Checked="TopMost_Checked"
-                      Unchecked="TopMost_Unchecked"/>
+            <Button x:Name="EmergencyButton"
+                    DockPanel.Dock="Right"
+                    Style="{StaticResource ToolButton}"
+                    Content="Khẩn cấp"
+                    ToolTip="Dừng game, cắt mạng game, lưu dấu vết, cách ly file lạ. Dùng khi lỡ bấm nhầm hoặc thấy bất thường."
+                    Background="{StaticResource DangerBrush}"
+                    FontWeight="SemiBold"
+                    Margin="8,0,0,0"
+                    Click="Emergency_Click"/>
 
             <Button x:Name="OpenFileButton"
                     DockPanel.Dock="Right"
+                    Style="{StaticResource ToolButton}"
                     Content="Mở file log"
-                    Padding="10,4"
-                    Margin="12,0,0,0"
+                    Margin="8,0,0,0"
                     Click="OpenFile_Click"/>
 
             <Button x:Name="ClearButton"
                     DockPanel.Dock="Right"
+                    Style="{StaticResource ToolButton}"
                     Content="Xóa hiển thị"
-                    Padding="10,4"
-                    Margin="12,0,0,0"
+                    Margin="16,0,0,0"
                     Click="Clear_Click"/>
 
-            <Button x:Name="EmergencyButton"
-                    DockPanel.Dock="Left"
-                    Content="🚨 Khẩn cấp"
-                    ToolTip="Dừng game, cắt mạng game, lưu dấu vết, cách ly file lạ — dùng khi lỡ bấm nhầm hoặc thấy bất thường."
-                    Background="#7A1620"
-                    Foreground="#FFFFFF"
-                    FontWeight="SemiBold"
-                    Padding="10,4"
-                    Margin="0,0,12,0"
-                    Click="Emergency_Click"/>
+            <CheckBox x:Name="TopMostCheck"
+                      DockPanel.Dock="Right"
+                      Content="Luôn trên cùng"
+                      Foreground="White"
+                      FontSize="13"
+                      VerticalAlignment="Center"
+                      VerticalContentAlignment="Center"
+                      Checked="TopMost_Checked"
+                      Unchecked="TopMost_Unchecked"/>
         </DockPanel>
 
         <!-- LOG VIEW -->
-        <Border Grid.Row="1" Background="#0C0C0C" CornerRadius="4" BorderBrush="#2A2A2A" BorderThickness="1">
+        <Border Grid.Row="1" Background="#120B24" CornerRadius="6">
             <TextBox x:Name="LogBox"
                      IsReadOnly="True"
                      IsReadOnlyCaretVisible="False"
                      Background="Transparent"
-                     Foreground="#D6F5D6"
+                     Foreground="#D9F2DC"
                      BorderThickness="0"
                      FontFamily="Consolas, Courier New"
                      FontSize="12.5"
@@ -81,8 +82,8 @@
         <TextBlock x:Name="StatusText"
                    Grid.Row="2"
                    Margin="2,8,0,0"
-                   Foreground="#808080"
-                   FontSize="11"
+                   Foreground="{StaticResource MutedTextBrush}"
+                   FontSize="12"
                    TextTrimming="CharacterEllipsis"/>
     </Grid>
 </Window>

@@ -1,477 +1,225 @@
-﻿<Window x:Class="MiniWorldLauncher.MainWindow"
+<Window x:Class="MiniWorldLauncher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MiniLauncher"
         Height="540"
         Width="960"
         WindowStyle="None"
+        ResizeMode="CanMinimize"
         AllowsTransparency="True"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
         Icon="/Assets/Icons/icon.ico">
 
-    <Border CornerRadius="8" Background="#1E1E1E">
-        <Border.OpacityMask>
-            <VisualBrush>
-                <VisualBrush.Visual>
-                    <Border Width="960"
-                        Height="540"
-                        Background="White"
-                        CornerRadius="8"/>
-                </VisualBrush.Visual>
-            </VisualBrush>
-        </Border.OpacityMask>
-        
-        <Grid>
+    <!-- The clip rounds the window's corners. The window has no title bar, so any empty spot drags it. -->
+    <Grid x:Name="Root"
+          Width="960"
+          Height="540"
+          Background="{StaticResource InkBrush}"
+          TextElement.FontFamily="{StaticResource UiFont}"
+          TextElement.Foreground="White"
+          TextOptions.TextFormattingMode="Ideal"
+          UseLayoutRounding="True"
+          MouseLeftButtonDown="Root_MouseLeftButtonDown">
+        <Grid.Clip>
+            <RectangleGeometry Rect="0,0,960,540" RadiusX="8" RadiusY="8"/>
+        </Grid.Clip>
 
-            <!-- BACKGROUND -->
-            <!--
-            <MediaElement
-                Source="/Assets/Videos/ten_video_cua_ban.mp4"
-                Stretch="UniformToFill"
-                LoadedBehavior="Play"
-                IsMuted="True"/>
-            -->
-
+        <!-- HOME: the artwork is 16:9 like the window, so it shows whole. The controls sit on its purple band. -->
+        <Grid x:Name="HomePage">
             <Image Source="/Assets/Backgrounds/bg_miniworld_lobby_main.jpg"
-                   Stretch="UniformToFill"/>
+                   Stretch="UniformToFill"
+                   RenderOptions.BitmapScalingMode="HighQuality"/>
 
-            <!-- TOP BAR -->
-            <Grid Height="35"
-                  VerticalAlignment="Top"
-                  Background="Transparent"
-                  MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
-
-                <TextBlock x:Name="VersionLabel"
-                           Text="MiniLauncher"
-                           HorizontalAlignment="Left"
-                           VerticalAlignment="Center"
-                           Margin="12,0,0,0"
-                           Foreground="#D0D0D0"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           IsHitTestVisible="False"/>
-
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Right">
-
-                    <!-- LIVE LOG -->
-                    <Button Content="Nhật ký"
-                            Width="90"
-                            Background="Transparent"
-                            Foreground="White"
-                            BorderThickness="0"
-                            FontSize="13"
-                            FontWeight="SemiBold"
-                            Cursor="Hand"
-                            ToolTip="Mở cửa sổ nhật ký trực tiếp: khiên chặn chương trình, host, hay kill game đều hiện ngay ở đây."
-                            Click="OpenLog_Click">
-
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}">
-                                                <ContentPresenter
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver"
-                                             Value="True">
-                                        <Setter Property="Background"
-                                                Value="#33FFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-
-                    <!-- MINIMIZE -->
-                    <Button Content="—"
-                            Width="45"
-                            Background="Transparent"
-                            Foreground="White"
-                            BorderThickness="0"
-                            FontSize="14"
-                            FontWeight="Bold"
-                            Click="Minimize_Click">
-
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Button">
-
-                                            <Border Background="{TemplateBinding Background}">
-                                                <ContentPresenter
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"/>
-                                            </Border>
-
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver"
-                                             Value="True">
-                                        <Setter Property="Background"
-                                                Value="#33FFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-
-                    <!-- CLOSE -->
-                    <Button Content="✕"
-                            Width="45"
-                            Background="Transparent"
-                            Foreground="White"
-                            BorderThickness="0"
-                            FontSize="14"
-                            Click="Close_Click">
-
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Button">
-
-                                            <Border Background="{TemplateBinding Background}">
-                                                <ContentPresenter
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"/>
-                                            </Border>
-
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver"
-                                             Value="True">
-                                        <Setter Property="Background"
-                                                Value="#E81123"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-
-                </StackPanel>
-            </Grid>
-
-            <!-- BOTTOM CONTROLS -->
-            <Grid VerticalAlignment="Bottom"
-                  Margin="40"
-                  Height="60">
-
-                <!-- API ID -->
-                <Border HorizontalAlignment="Left"
-                        VerticalAlignment="Center"
-                        Height="42"
-                        Background="#B522173D"
-                        CornerRadius="6">
-
-                    <StackPanel Orientation="Horizontal"
-                                VerticalAlignment="Center"
-                                Margin="14,0,10,0">
-
-                        <TextBlock Text="API ID"
-                                   Foreground="#F0F0F0"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,12,0"/>
-
-                        <ComboBox x:Name="ApiIdComboBox"
-                                  Width="76"
-                                  Height="32"
-                                  SelectedIndex="0"
-                                  Foreground="White"
-                                  FontSize="14"
-                                  FontWeight="Medium"
-                                  Cursor="Hand"
-                                  VerticalContentAlignment="Center">
-
-                            <ComboBox.Resources>
-
-                                <!-- DROPDOWN ITEM STYLE -->
-                                <Style TargetType="ComboBoxItem">
-
-                                    <Setter Property="Foreground"
-                                            Value="White"/>
-
-                                    <Setter Property="Background"
-                                            Value="Transparent"/>
-
-                                    <Setter Property="Padding"
-                                            Value="10,7"/>
-
-                                    <Setter Property="HorizontalContentAlignment"
-                                            Value="Center"/>
-
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ComboBoxItem">
-
-                                                <Border x:Name="ItemBorder"
-                                                        Background="{TemplateBinding Background}"
-                                                        CornerRadius="4"
-                                                        Margin="3,2">
-
-                                                    <ContentPresenter
-                                                        HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"
-                                                        Margin="{TemplateBinding Padding}"/>
-
-                                                </Border>
-
-                                                <ControlTemplate.Triggers>
-
-                                                    <!-- HOVER -->
-                                                    <Trigger Property="IsMouseOver"
-                                                             Value="True">
-                                                        <Setter TargetName="ItemBorder"
-                                                                Property="Background"
-                                                                Value="#554D367B"/>
-                                                    </Trigger>
-
-                                                    <!-- SELECTED -->
-                                                    <Trigger Property="IsSelected"
-                                                             Value="True">
-                                                        <Setter TargetName="ItemBorder"
-                                                                Property="Background"
-                                                                Value="#775F4398"/>
-                                                    </Trigger>
-
-                                                </ControlTemplate.Triggers>
-
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-
-                                </Style>
-                            </ComboBox.Resources>
-
-                            <!-- COMBOBOX TEMPLATE -->
-                            <ComboBox.Template>
-                                <ControlTemplate TargetType="ComboBox">
-
-                                    <Grid>
-
-                                        <!-- BACKGROUND -->
-                                        <Border x:Name="ComboBackground"
-                                                Background="#44351E58"
-                                                CornerRadius="4"/>
-
-                                        <!-- SELECTED VALUE -->
-                                        <ContentPresenter
-                                            Content="{TemplateBinding SelectionBoxItem}"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"
-                                            Margin="0,0,15,0"
-                                            IsHitTestVisible="False"/>
-
-                                        <!-- ARROW -->
-                                        <Path Data="M 0 0 L 5 5 L 10 0 Z"
-                                              Fill="White"
-                                              Width="10"
-                                              Height="5"
-                                              Stretch="Fill"
-                                              HorizontalAlignment="Right"
-                                              VerticalAlignment="Center"
-                                              Margin="0,0,10,0"
-                                              IsHitTestVisible="False"/>
-
-                                        <!-- TOGGLE -->
-                                        <ToggleButton
-                                            Background="Transparent"
-                                            BorderThickness="0"
-                                            Focusable="False"
-                                            IsChecked="{Binding IsDropDownOpen,
-                                                Mode=TwoWay,
-                                                RelativeSource={RelativeSource TemplatedParent}}">
-
-                                            <ToggleButton.Template>
-                                                <ControlTemplate TargetType="ToggleButton">
-                                                    <Border Background="Transparent"/>
-                                                </ControlTemplate>
-                                            </ToggleButton.Template>
-
-                                        </ToggleButton>
-
-                                        <!-- DROPDOWN -->
-                                        <Popup Name="PART_Popup"
-                                               IsOpen="{TemplateBinding IsDropDownOpen}"
-                                               Placement="Bottom"
-                                               AllowsTransparency="True"
-                                               Focusable="False"
-                                               PopupAnimation="Fade">
-
-                                            <Border Background="#302044"
-                                                    CornerRadius="5"
-                                                    Margin="0,5,0,0"
-                                                    MinWidth="76"
-                                                    Padding="2">
-
-                                                <StackPanel IsItemsHost="True"
-                                                            KeyboardNavigation.DirectionalNavigation="Contained"/>
-
-                                            </Border>
-                                        </Popup>
-
-                                    </Grid>
-
-                                </ControlTemplate>
-                            </ComboBox.Template>
-
-                            <!-- API OPTIONS -->
-                            <ComboBoxItem Content="410"/>
-                            <ComboBoxItem Content="999"/>
-
-                        </ComboBox>
-
+            <DockPanel Height="56" Margin="24,0,24,20" VerticalAlignment="Bottom" LastChildFill="False">
+                <Button x:Name="ProtectionButton"
+                        DockPanel.Dock="Left"
+                        Style="{StaticResource PillButton}"
+                        Padding="18,0,22,0"
+                        ToolTip="Mở trang Bảo vệ"
+                        Click="OpenProtection_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Path x:Name="ShieldIcon"
+                              Width="26" Height="30"
+                              Data="M13,2 L23.5,6 V14 C23.5,21 19.1,25.6 13,28 C6.9,25.6 2.5,21 2.5,14 V6 Z M8.5,14.5 L11.8,17.8 L17.8,11.5"
+                              Stroke="{StaticResource SafeBrush}"
+                              StrokeThickness="2.2"
+                              StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              VerticalAlignment="Center"/>
+                        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ProtectionTitle" FontSize="14" LineHeight="20" FontWeight="SemiBold"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="ProtectionDetail" FontSize="12" LineHeight="17"
+                                       Foreground="{StaticResource MutedTextBrush}"/>
+                        </StackPanel>
                     </StackPanel>
-                </Border>
-
-                <!-- GUARD OPTIONS -->
-                <Border HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Height="42"
-                        Margin="0,0,216,0"
-                        Padding="14,0"
-                        Background="#B522173D"
-                        CornerRadius="6">
-
-                    <StackPanel Orientation="Horizontal"
-                                VerticalAlignment="Center">
-
-                        <CheckBox x:Name="NetFilterCheckBox"
-                                  Content="Block unknown hosts"
-                                  IsChecked="True"
-                                  ToolTip="Routes the game's network through a local filter that only lets it reach the official Mini World servers. While playing, right-click the tray icon to allow a refused address or turn the official-only rule off. Does not touch the game process, so there is no ban risk. Turn off if the game cannot connect."
-                                  Foreground="#F0F0F0"
-                                  FontSize="14"
-                                  FontWeight="SemiBold"
-                                  Cursor="Hand"
-                                  VerticalAlignment="Center"
-                                  VerticalContentAlignment="Center"
-                                  Margin="0,0,16,0"/>
-
-                        <CheckBox x:Name="KillSwitchCheckBox"
-                                  Content="Kill on attack"
-                                  IsChecked="True"
-                                  ToolTip="Force-closes the game the moment it shows a sign of an attack: starting another program, reaching a blocked host, or dropping an executable into its folder. Downloads from blocked hosts are refused either way — dropped files are quarantined either way; untick this ONLY to rescue a targeted account (log in, remove a hostile friend / change password) without the game closing on you, then tick it back on."
-                                  Foreground="#F0F0F0"
-                                  FontSize="14"
-                                  FontWeight="SemiBold"
-                                  Cursor="Hand"
-                                  VerticalAlignment="Center"
-                                  VerticalContentAlignment="Center"
-                                  Margin="0,0,16,0"/>
-
-                        <CheckBox x:Name="StrictGuardCheckBox"
-                                  Content="Strict guard"
-                                  IsChecked="True"
-                                  ToolTip="Windows refuses every program the game tries to start. Turn this off if the game does not open or its web pages stay blank."
-                                  Foreground="#F0F0F0"
-                                  FontSize="14"
-                                  FontWeight="SemiBold"
-                                  Cursor="Hand"
-                                  VerticalAlignment="Center"
-                                  VerticalContentAlignment="Center"
-                                  Margin="0,0,16,0"/>
-
-                        <CheckBox x:Name="TelemetryBlockCheckBox"
-                                  Content="Block telemetry"
-                                  IsChecked="True"
-                                  ToolTip="Blocks the game's own device-info reports (logpost.miniworldgame.com — device id, IP, country, session id, click history). The game works without them. Turn off only if the game misbehaves."
-                                  Foreground="#F0F0F0"
-                                  FontSize="14"
-                                  FontWeight="SemiBold"
-                                  Cursor="Hand"
-                                  VerticalAlignment="Center"
-                                  VerticalContentAlignment="Center"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- START BUTTON -->
-                <Button x:Name="LaunchButton"
-                        Content="START"
-                        HorizontalAlignment="Right"
-                        Width="200"
-                        Height="60"
-                        FontSize="25"
-                        FontFamily="Segoe UI"
-                        FontWeight="SemiBold"
-                        Foreground="#76651C"
-                        Background="#FFD700"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        Click="LaunchButton_Click">
-
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-
-                            <Border x:Name="StartBorder"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="6">
-
-                                <ContentPresenter
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"/>
-
-                            </Border>
-
-                            <ControlTemplate.Triggers>
-
-                                <!-- HOVER -->
-                                <Trigger Property="IsMouseOver"
-                                         Value="True">
-
-                                    <Setter TargetName="StartBorder"
-                                            Property="Background"
-                                            Value="#FFE44D"/>
-
-                                </Trigger>
-
-                                <!-- PRESSED -->
-                                <Trigger Property="IsPressed"
-                                         Value="True">
-
-                                    <Setter TargetName="StartBorder"
-                                            Property="Background"
-                                            Value="#E6BA00"/>
-
-                                </Trigger>
-
-                                <!-- DISABLED -->
-                                <Trigger Property="IsEnabled"
-                                         Value="False">
-
-                                    <Setter TargetName="StartBorder"
-                                            Property="Opacity"
-                                            Value="0.5"/>
-
-                                </Trigger>
-
-                            </ControlTemplate.Triggers>
-
-                        </ControlTemplate>
-                    </Button.Template>
-
                 </Button>
 
-            </Grid>
+                <Border DockPanel.Dock="Left" Margin="12,0,0,0" Padding="20,0,8,0" CornerRadius="28"
+                        Background="{StaticResource PanelBrush}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="API ID" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"
+                                   Margin="0,0,12,0" Foreground="{StaticResource MutedTextBrush}"/>
+                        <RadioButton x:Name="Api410" GroupName="ApiId" Content="410" IsChecked="True"
+                                     Style="{StaticResource SegmentButton}" AutomationProperties.Name="API ID 410"/>
+                        <RadioButton x:Name="Api999" GroupName="ApiId" Content="999" Margin="2,0,0,0"
+                                     Style="{StaticResource SegmentButton}" AutomationProperties.Name="API ID 999"/>
+                    </StackPanel>
+                </Border>
 
+                <Button x:Name="LaunchButton"
+                        DockPanel.Dock="Right"
+                        Width="208"
+                        Content="Vào game"
+                        FontSize="21"
+                        FontWeight="Bold"
+                        Style="{StaticResource StartButton}"
+                        Click="LaunchButton_Click"/>
+            </DockPanel>
         </Grid>
-    </Border>
 
+        <!-- PROTECTION -->
+        <Grid x:Name="ProtectionPage" Visibility="Collapsed" Margin="24,28,24,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="20"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="BackButton" Width="40" Height="40" IsCancel="True"
+                        Style="{StaticResource PillButton}"
+                        ToolTip="Về trang chính (Esc)" AutomationProperties.Name="Về trang chính"
+                        Click="Back_Click">
+                    <Path Data="M9,2 L4,7 L9,12" Width="14" Height="14" Stroke="White" StrokeThickness="1.8"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                </Button>
+                <TextBlock Text="Bảo vệ" FontSize="20" FontWeight="Bold" Margin="16,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ProtectionCount" FontSize="13" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource GroupPanel}">
+                    <StackPanel>
+                        <TextBlock Text="Mạng" Style="{StaticResource GroupTitle}"/>
+                        <CheckBox x:Name="NetFilterCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Lọc mạng của game"
+                                  Tag="Mọi kết nối của game đi qua bộ lọc trên máy bạn."
+                                  ToolTip="Không đụng vào tiến trình game. Chỉ tắt nếu game không kết nối được."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="OfficialOnlyCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  Content="Chỉ máy chủ Mini World"
+                                  Tag="Từ chối mọi địa chỉ lạ, kể cả GitHub."
+                                  ToolTip="Khi đang chơi, bấm chuột phải vào biểu tượng ở khay để cho phép một địa chỉ vừa bị chặn. Cần bật Lọc mạng của game."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="TelemetryBlockCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Chặn gửi thông tin máy"
+                                  Tag="Game không gửi được mã máy, IP và lịch sử bấm."
+                                  ToolTip="Chặn các báo cáo game gửi về logpost.miniworldgame.com. Game vẫn chạy bình thường khi thiếu chúng. Cần bật Lọc mạng của game."
+                                  Click="Protection_Click"/>
+                        <StackPanel Margin="0,14">
+                            <TextBlock Text="Tường lửa nghiêm ngặt" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>
+                            <TextBlock Text="Dành cho lúc chơi một mình. Chỉ bật được khi đang chơi, từ biểu tượng ở khay."
+                                       FontSize="12" LineHeight="17" TextWrapping="Wrap"
+                                       Foreground="{StaticResource MutedTextBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource GroupPanel}">
+                    <StackPanel>
+                        <TextBlock Text="Máy tính của bạn" Style="{StaticResource GroupTitle}"/>
+                        <CheckBox x:Name="StrictGuardCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Chặn mở chương trình"
+                                  Tag="Game không mở được cmd hay ứng dụng khác."
+                                  ToolTip="Windows từ chối mọi chương trình game định mở. Tắt nếu game không mở được hoặc trang web trong game bị trắng."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="KillSwitchCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Đóng game khi có tấn công"
+                                  Tag="Chỉ tắt khi cần vào cứu acc, xong nhớ bật lại."
+                                  ToolTip="Đóng game ngay khi game mở chương trình khác, vào địa chỉ bị chặn hoặc thả file chạy vào thư mục của nó. Khi tắt, các thứ đó vẫn bị chặn và cách ly, chỉ là game không tự đóng."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="ReadBlockCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  Content="Chặn đọc trình duyệt"
+                                  Tag="Game không đọc được dữ liệu Chrome, Edge, Brave, Discord."
+                                  ToolTip="Nếu trình duyệt hoặc Discord bị lỗi, hãy tắt mục này."
+                                  Click="ReadBlock_Click"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="4">
+                    <Border Style="{StaticResource GroupPanel}">
+                        <StackPanel>
+                            <TextBlock Text="Bạn bè và lời mời" Style="{StaticResource GroupTitle}"/>
+                            <CheckBox x:Name="InviteBlockCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      Content="Chặn lời mời"
+                                      Tag="Từ chối lời mời vào đội và tin đẩy từ bạn bè."
+                                      ToolTip="Giảm rủi ro mã độc gửi qua lời mời. Cần bật Lọc mạng của game."
+                                      Click="Protection_Click"/>
+                            <CheckBox x:Name="FriendListCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      Content="Vẫn hiện danh sách bạn bè"
+                                      Tag="Xem được bạn bè dù đang chặn lời mời."
+                                      ToolTip="Chỉ có tác dụng khi đang bật Chặn lời mời."
+                                      Click="Protection_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="0,16,0,0" Padding="16,14" CornerRadius="8" Background="#4A1730">
+                        <StackPanel>
+                            <TextBlock Text="Khẩn cấp khi đang chơi" Style="{StaticResource GroupTitle}" Foreground="#FFB3C1"/>
+                            <TextBlock Text="Giữ Shift rồi gõ S O S" FontSize="14" LineHeight="20" FontWeight="SemiBold" Margin="0,6"/>
+                            <TextBlock Text="Cắt mạng game, đóng game và lưu dấu vết. Phím dự phòng: Ctrl + Alt + Shift + F12."
+                                       FontSize="12" LineHeight="17" TextWrapping="Wrap" Foreground="#F0CBD6"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- VERSION, LOG, MINIMIZE, CLOSE: drawn straight on the artwork, dark on it and light on the protection page -->
+        <StackPanel x:Name="ChromePanel"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,2,8,0"
+                    TextElement.Foreground="{StaticResource InkBrush}">
+            <TextBlock x:Name="VersionLabel" FontSize="12" FontWeight="SemiBold" Margin="8,0" VerticalAlignment="Center"/>
+            <Button Style="{StaticResource ChromeButton}"
+                    Foreground="{Binding (TextElement.Foreground), ElementName=ChromePanel}"
+                    ToolTip="Nhật ký" AutomationProperties.Name="Nhật ký" Click="OpenLog_Click">
+                <StreamGeometry>M4,2.5 H11 L14,5.5 V15.5 H4 Z M6.7,8.2 H11.3 M6.7,11.2 H11.3</StreamGeometry>
+            </Button>
+            <Button Style="{StaticResource ChromeButton}"
+                    Foreground="{Binding (TextElement.Foreground), ElementName=ChromePanel}"
+                    ToolTip="Thu nhỏ" AutomationProperties.Name="Thu nhỏ" Click="Minimize_Click">
+                <StreamGeometry>M4,9 H14</StreamGeometry>
+            </Button>
+            <Button Style="{StaticResource ChromeButton}"
+                    Foreground="{Binding (TextElement.Foreground), ElementName=ChromePanel}"
+                    ToolTip="Đóng" AutomationProperties.Name="Đóng" Click="Close_Click">
+                <StreamGeometry>M4.5,4.5 L13.5,13.5 M13.5,4.5 L4.5,13.5</StreamGeometry>
+            </Button>
+        </StackPanel>
+    </Grid>
 </Window>
