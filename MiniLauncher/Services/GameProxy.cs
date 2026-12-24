@@ -54,9 +54,11 @@ namespace MiniLauncher.Services
         // partial defence (the invite RCE path has others), hence a reduce switch, not a full block.
         public bool BlockInviteChannel { get; set; }
 
-        // The push-channel ports: 19601 = HTTP alloc (seen through this proxy); 19701/19702 = the raw ws gateways
-        // (direct TCP, so a strict-firewall rule is the backup for those — the proxy only sees HTTP/HTTPS).
-        public static readonly int[] InvitePorts = { 19601, 19701, 19702 };
+        // Only port 19601 (the HTTP alloc) is visible to this HTTP/HTTPS proxy, so that is all it can refuse — and
+        // per the trace, no alloc reply means no gateway URL. The raw ws gateways 19701/19702 are plain TCP the
+        // proxy never sees; blocking those is a strict-firewall (WFP) job, not done here (documented follow-up).
+        public static readonly int[] InvitePorts = { 19601 };
+        public static readonly int[] RawGatewayPorts = { 19701, 19702 };
 
         /// <param name="onBlocked">Called with the host each time a connection is blocked (watchdog hook).</param>
         public GameProxy(HostFilter filter, Action<string> log, Action<string>? onBlocked = null, bool blockTelemetry = true)

@@ -48,35 +48,58 @@ namespace MiniLauncher.Services
                              .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        /// <summary>Add a No-Read-Up label to each sensitive folder so the Low game cannot read it.</summary>
+        /// <summary>
+        /// Add a verified No-Read-Up label to each sensitive folder so the Low game cannot read it. A folder is
+        /// only recorded (and only counted as protected) when the native call returns success AND the label reads
+        /// back as present — a failure is never reported as a block.
+        /// </summary>
         public static List<string> Block(bool includeDocuments, Action<string> log)
         {
             var done = new List<string>();
             foreach (string dir in SensitiveFolders(includeDocuments))
             {
-                int code = IntegrityLabeler.Set(dir, "(OI)(CI)(NR)M", log);
-                if (code < 0) continue;
+                uint err = MandatoryLabel.SetNoReadUp(dir);
+                if (err != 0)
+                {
+                    log($"read-block FAILED for {dir} (error {err}) — NOT protected");
+                    continue;
+                }
+                if (!MandatoryLabel.HasNoReadUp(dir))
+                {
+                    log($"read-block FAILED for {dir} (label did not read back) — NOT protected");
+                    continue;
+                }
                 done.Add(dir);
-                log(code == 0 ? $"read-block: Low game can no longer read {dir}"
-                              : $"read-block: labelled {dir} (icacls exit {code} — some files were skipped)");
-                Record(done, log);
+                log($"read-block: Low game can no longer read {dir} (verified)");
+                WriteRecord(Union(ReadRecord(), done), log);
             }
             return done;
         }
 
-        /// <summary>Remove the No-Read-Up label from every recorded folder (restore normal readability).</summary>
+        /// <summary>
+        /// Remove the No-Read-Up label from every recorded folder (restore normal readability). Folders that fail
+        /// to restore are KEPT in the record (still blocked) so the user is not told they are clear when they are
+        /// not; the record is deleted only when every folder was restored.
+        /// </summary>
         public static void Restore(Action<string> log)
         {
-            string[] dirs;
-            try { dirs = File.Exists(RecordPath) ? File.ReadAllLines(RecordPath) : []; }
-            catch { return; }
+            string[] dirs = ReadRecord();
+            var stillBlocked = new List<string>();
             foreach (string dir in dirs)
             {
-                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
-                // Re-label Medium with the default policy (no NR) — restores read access for lower-integrity apps.
-                if (IntegrityLabeler.Set(dir, "(OI)(CI)M", log) == 0) log($"read-block: restored read access to {dir}");
+                if (string.IsNullOrWhiteSpace(dir)) continue;
+                if (!Directory.Exists(dir)) continue; // gone — nothing to restore, drop from record
+                uint err = MandatoryLabel.Clear(dir);
+                if (err == 0 && !MandatoryLabel.HasNoReadUp(dir))
+                    log($"read-block: restored read access to {dir}");
+                else
+                {
+                    stillBlocked.Add(dir);
+                    log($"read-block: could NOT restore {dir} (error {err}) — still blocked");
+                }
             }
-            try { if (File.Exists(RecordPath)) File.Delete(RecordPath); } catch { /* best-effort */ }
+            if (stillBlocked.Count > 0) WriteRecord(stillBlocked, log);
+            else { try { if (File.Exists(RecordPath)) File.Delete(RecordPath); } catch { /* best-effort */ } }
         }
 
         /// <summary>True if any sensitive folder is currently read-blocked.</summary>
@@ -86,13 +109,22 @@ namespace MiniLauncher.Services
             catch { return false; }
         }
 
-        private static void Record(IEnumerable<string> done, Action<string> log)
+        private static string[] ReadRecord()
+        {
+            try { return File.Exists(RecordPath) ? File.ReadAllLines(RecordPath) : []; }
+            catch { return []; }
+        }
+
+        private static IEnumerable<string> Union(IEnumerable<string> a, IEnumerable<string> b)
+            => a.Union(b, StringComparer.OrdinalIgnoreCase);
+
+        private static void WriteRecord(IEnumerable<string> dirs, Action<string> log)
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(RecordPath)!);
-                var existing = File.Exists(RecordPath) ? File.ReadAllLines(RecordPath) : [];
-                File.WriteAllLines(RecordPath, existing.Union(done, StringComparer.OrdinalIgnoreCase));
+                File.WriteAllLines(RecordPath, dirs.Where(d => !string.IsNullOrWhiteSpace(d))
+                                                   .Distinct(StringComparer.OrdinalIgnoreCase));
             }
             catch (Exception ex) { log($"read-block: could not write the undo record: {ex.Message}"); }
         }

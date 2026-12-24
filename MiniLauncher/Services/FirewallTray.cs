@@ -113,10 +113,15 @@ namespace MiniLauncher.Services
                 }
                 else
                 {
+                    int candidates = SensitiveFolderGuard.SensitiveFolders(includeDocuments: false).Count;
                     var done = await Task.Run(() => SensitiveFolderGuard.Block(includeDocuments: false, _log));
-                    Notify(done.Count > 0
-                        ? $"Đã chặn game đọc {done.Count} thư mục nhạy cảm. Nếu trình duyệt lỗi, tắt lại mục này."
-                        : "Không tìm thấy thư mục trình duyệt/Discord để chặn.", Forms.ToolTipIcon.Info);
+                    if (done.Count > 0)
+                        Notify($"Đã chặn game đọc {done.Count} thư mục nhạy cảm (đã kiểm chứng). " +
+                               "Nếu trình duyệt lỗi, tắt lại mục này.", Forms.ToolTipIcon.Info);
+                    else if (candidates > 0)
+                        Notify("KHÔNG chặn được (xem Nhật ký). Chưa được bảo vệ.", Forms.ToolTipIcon.Warning);
+                    else
+                        Notify("Không tìm thấy thư mục trình duyệt/Discord để chặn.", Forms.ToolTipIcon.Info);
                 }
             }
             catch (Exception ex) { _log($"read-block toggle failed: {ex.Message}"); }
@@ -143,11 +148,13 @@ namespace MiniLauncher.Services
                 return;
             }
             _proxy.BlockInviteChannel = !_proxy.BlockInviteChannel;
+            LockdownSettings.InviteBlockOn = _proxy.BlockInviteChannel; // remember for next launch
             _inviteBlockItem.Checked = _proxy.BlockInviteChannel;
             if (_proxy.BlockInviteChannel)
             {
                 _log("Invite channel block ON (team-invite/friend push refused)");
-                Notify("Đã chặn kênh lời mời/bạn bè. Bạn sẽ không nhận lời mời; tắt lại nếu cần.", Forms.ToolTipIcon.Info);
+                Notify("Đã chặn kênh lời mời/bạn bè (từ lần sau sẽ chặn ngay khi mở game). " +
+                       "Nếu game đã mở kênh này rồi thì mở lại game cho chắc.", Forms.ToolTipIcon.Info);
             }
             else
             {

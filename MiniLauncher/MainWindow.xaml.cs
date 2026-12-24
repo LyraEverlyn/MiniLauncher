@@ -464,6 +464,11 @@ namespace MiniWorldLauncher
                         proxy = new GameProxy(HostFilter.Default(), WriteGuardLog,
                             onBlocked: host => guard?.KillAll($"game tried to reach a blocked host: {host}"),
                             blockTelemetry: blockTelemetry);
+                        // Apply the saved invite-channel choice BEFORE the game starts, so if it is on the push
+                        // channel is refused from the first connection (the tray can only toggle it afterwards).
+                        proxy.BlockInviteChannel = LockdownSettings.InviteBlockOn;
+                        if (proxy.BlockInviteChannel)
+                            WriteGuardLog("Invite channel block ON (saved setting) — team-invite/friend push refused");
                         string address = $"http://127.0.0.1:{proxy.Port}";
                         foreach (string name in new[] { "http_proxy", "https_proxy", "all_proxy",
                                                         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" })

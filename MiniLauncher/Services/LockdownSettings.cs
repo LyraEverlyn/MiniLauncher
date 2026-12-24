@@ -1,0 +1,41 @@
+using System.IO;
+
+namespace MiniLauncher.Services
+{
+    /// <summary>
+    /// Small persisted on/off flags for the opt-in lockdown switches, so a choice survives relaunch and can be
+    /// applied to the game BEFORE it starts (the tray, which also toggles them, only exists after launch — too
+    /// late to stop a channel the game opened immediately). Backed by marker files so there is no parsing to go
+    /// wrong; absent file = off.
+    /// </summary>
+    public static class LockdownSettings
+    {
+        private static readonly string Dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher");
+
+        private static string Flag(string name) => Path.Combine(Dir, name);
+
+        private static bool Get(string name)
+        {
+            try { return File.Exists(Flag(name)); } catch { return false; }
+        }
+
+        private static void Set(string name, bool on)
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                if (on) File.WriteAllText(Flag(name), "1");
+                else if (File.Exists(Flag(name))) File.Delete(Flag(name));
+            }
+            catch { /* best-effort; a lost setting just defaults to off */ }
+        }
+
+        /// <summary>Whether the team-invite / friend push channel should be refused.</summary>
+        public static bool InviteBlockOn
+        {
+            get => Get("invite_block.on");
+            set => Set("invite_block.on", value);
+        }
+    }
+}

@@ -23,6 +23,7 @@
     <Compile Include="..\MiniLauncher\Services\SystemSnapshot.cs" Link="SystemSnapshot.cs" />
     <Compile Include="..\MiniLauncher\Services\SosSequence.cs" Link="SosSequence.cs" />
     <Compile Include="..\MiniLauncher\Services\IntegrityLabeler.cs" Link="IntegrityLabeler.cs" />
+    <Compile Include="..\MiniLauncher\Services\MandatoryLabel.cs" Link="MandatoryLabel.cs" />
     <Compile Include="..\MiniLauncher\Services\SensitiveFolderGuard.cs" Link="SensitiveFolderGuard.cs" />
   </ItemGroup>
 
