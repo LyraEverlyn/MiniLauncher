@@ -106,7 +106,7 @@ public sealed class WindowsNetworkTests : IDisposable
     public async Task AConnectionIsFoundInTheTableAndCanBeCut()
     {
         if (!_canRun) return;
-        using var client = new TcpClient();
+        using var client = new TcpClient(AddressFamily.InterNetwork);
         await client.ConnectAsync(IPAddress.Loopback, PortOf(_listener));
         using var server = await _listener.AcceptTcpClientAsync();
 
