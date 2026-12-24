@@ -376,6 +376,18 @@
                                   FontWeight="SemiBold"
                                   Cursor="Hand"
                                   VerticalAlignment="Center"
+                                  VerticalContentAlignment="Center"
+                                  Margin="0,0,16,0"/>
+
+                        <CheckBox x:Name="TelemetryBlockCheckBox"
+                                  Content="Block telemetry"
+                                  IsChecked="True"
+                                  ToolTip="Blocks the game's own device-info reports (logpost.miniworldgame.com — device id, IP, country, session id, click history). The game works without them. Turn off only if the game misbehaves."
+                                  Foreground="#F0F0F0"
+                                  FontSize="14"
+                                  FontWeight="SemiBold"
+                                  Cursor="Hand"
+                                  VerticalAlignment="Center"
                                   VerticalContentAlignment="Center"/>
                     </StackPanel>
                 </Border>

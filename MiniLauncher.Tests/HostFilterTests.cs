@@ -62,4 +62,25 @@ public sealed class HostFilterTests
         Assert.False(filter.IsAllowed("GitHub.com."));
         Assert.True(new HostFilter(new[] { "::1" }, allowlist: true).IsAllowed("[::1]"));
     }
+
+    [Theory]
+    [InlineData("logpost2.miniworldgame.com")]
+    [InlineData("logpost.miniworldgame.com")]
+    [InlineData("logpost3.miniworldgame.com")]
+    [InlineData("LogPost2.MiniWorldGame.com")]
+    [InlineData("google-analytics.com")]
+    [InlineData("www.google-analytics.com")]
+    [InlineData("app-measurement.com")]
+    public void IsTelemetryMatchesReportingHosts(string host) =>
+        Assert.True(HostFilter.IsTelemetry(host));
+
+    [Theory]
+    [InlineData("miniworldgame.com")]          // the official root the game needs
+    [InlineData("friend.miniworldgame.com")]
+    [InlineData("shequ.miniworldgame.com")]
+    [InlineData("acchm.miniworldgame.com")]
+    [InlineData("mini1.cn")]
+    [InlineData("example.com")]
+    public void IsTelemetryLeavesNeededHostsAlone(string host) =>
+        Assert.False(HostFilter.IsTelemetry(host));
 }

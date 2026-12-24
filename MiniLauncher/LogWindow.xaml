@@ -48,6 +48,17 @@
                     Padding="10,4"
                     Margin="12,0,0,0"
                     Click="Clear_Click"/>
+
+            <Button x:Name="EmergencyButton"
+                    DockPanel.Dock="Left"
+                    Content="🚨 Khẩn cấp"
+                    ToolTip="Dừng game, cắt mạng game, lưu dấu vết, cách ly file lạ — dùng khi lỡ bấm nhầm hoặc thấy bất thường."
+                    Background="#7A1620"
+                    Foreground="#FFFFFF"
+                    FontWeight="SemiBold"
+                    Padding="10,4"
+                    Margin="0,0,12,0"
+                    Click="Emergency_Click"/>
         </DockPanel>
 
         <!-- LOG VIEW -->

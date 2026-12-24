@@ -44,12 +44,17 @@ namespace MiniLauncher.Services
         /// <summary>How many connections the proxy accepted — 0 means the game did not use it.</summary>
         public int ConnectionCount => Volatile.Read(ref _connections);
 
+        // When true, the game's own telemetry / device-info hosts are refused regardless of the allow/deny mode.
+        // Toggleable at runtime so the player can turn it off if the game ever misbehaves without it.
+        public bool BlockTelemetry { get; set; } = true;
+
         /// <param name="onBlocked">Called with the host each time a connection is blocked (watchdog hook).</param>
-        public GameProxy(HostFilter filter, Action<string> log, Action<string>? onBlocked = null)
+        public GameProxy(HostFilter filter, Action<string> log, Action<string>? onBlocked = null, bool blockTelemetry = true)
         {
             _filter = filter;
             _log = log;
             _onBlocked = onBlocked;
+            BlockTelemetry = blockTelemetry;
             _listener = new TcpListener(IPAddress.Loopback, 0);
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -183,6 +188,12 @@ namespace MiniLauncher.Services
         private async Task HandleConnectAsync(NetworkStream client, string target)
         {
             var (host, port) = SplitHostPort(target, 443);
+            if (BlockTelemetry && HostFilter.IsTelemetry(host))
+            {
+                RecordTelemetryBlock(host);
+                await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+                return;
+            }
             if (!_filter.IsAllowed(host))
             {
                 Block(host);
@@ -222,6 +233,12 @@ namespace MiniLauncher.Services
             }
 
             if (host.Length == 0) return;
+            if (BlockTelemetry && HostFilter.IsTelemetry(host))
+            {
+                RecordTelemetryBlock(host);
+                await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+                return;
+            }
             if (!_filter.IsAllowed(host))
             {
                 Block(host);
@@ -334,6 +351,15 @@ namespace MiniLauncher.Services
             lock (_lock) isNew = _blocked.Add(host);
             if (isNew) _log($"NET BLOCKED {host}");
             _onBlocked?.Invoke(host);
+        }
+
+        // Telemetry is refused but is NOT an attack, so it must not trip the kill-on-blocked-host callback — just
+        // record it (for the end-of-play summary) and log it. The game keeps running.
+        private void RecordTelemetryBlock(string host)
+        {
+            bool isNew;
+            lock (_lock) isNew = _blocked.Add(host);
+            if (isNew) _log($"TELEMETRY BLOCKED {host} (device-info report; game not closed)");
         }
 
         public void Dispose()

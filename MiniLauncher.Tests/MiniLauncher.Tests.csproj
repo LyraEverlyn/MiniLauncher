@@ -19,6 +19,8 @@
     <Compile Include="..\MiniLauncher\Services\FirewallHelper.cs" Link="FirewallHelper.cs" />
     <Compile Include="..\MiniLauncher\Services\DevBridgeWatchdog.cs" Link="DevBridgeWatchdog.cs" />
     <Compile Include="..\MiniLauncher\Services\DataWwwSweeper.cs" Link="DataWwwSweeper.cs" />
+    <Compile Include="..\MiniLauncher\Services\EmergencyMode.cs" Link="EmergencyMode.cs" />
+    <Compile Include="..\MiniLauncher\Services\SystemSnapshot.cs" Link="SystemSnapshot.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -50,6 +50,37 @@ namespace MiniLauncher.Services
             "miniaixue.com", "miniworldbox.com", "mini.me",
         ];
 
+        // The game's own telemetry / device-info reporting endpoints. logpost2.miniworldgame.com carries
+        // device_id, ip address, country, game_session_id and a click history (seen in a captured POST). These
+        // are SUBDOMAINS of an official host, so the normal allow/deny rules let them through (strict mode allows
+        // all of miniworldgame.com); IsTelemetry is checked separately so they can be blocked in any mode. The
+        // game keeps working without them (telemetry is fire-and-forget), but if it ever misbehaves the launcher
+        // has an off switch. Third-party analytics are included; the list is conservative — more reporting hosts
+        // can be added after reading them off guard.log on the device.
+        public static readonly ImmutableArray<string> TelemetryHosts =
+        [
+            "logpost.miniworldgame.com", "logpost2.miniworldgame.com",
+            "google-analytics.com", "analytics.google.com", "app-measurement.com",
+        ];
+
+        /// <summary>
+        /// True for a device-info / telemetry reporting host the game does not need. Matches the known report
+        /// hosts and any <c>logpost*.miniworldgame.com</c> sibling.
+        /// </summary>
+        public static bool IsTelemetry(string host)
+        {
+            host = host.Trim().ToLowerInvariant().TrimEnd('.');
+            if (host.StartsWith('[') && host.EndsWith(']')) host = host[1..^1];
+            foreach (string t in TelemetryHosts)
+                if (host == t || host.EndsWith("." + t)) return true;
+            // logpost, logpost2, logpost3, … under the official domain.
+            int firstDot = host.IndexOf('.');
+            if (firstDot > 0 && host[(firstDot + 1)..] == "miniworldgame.com"
+                && host[..firstDot].StartsWith("logpost", StringComparison.Ordinal))
+                return true;
+            return false;
+        }
+
         private readonly ImmutableHashSet<string> _hosts;
         private readonly bool _allowlist;
 

@@ -1,11 +1,14 @@
 ﻿using MiniLauncher.Services;
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 
 namespace MiniWorldLauncher
 {
@@ -101,6 +104,139 @@ namespace MiniWorldLauncher
         }
 
 
+        // ---- Emergency mode ("panic"): evidence first, then cut network, close game, quarantine, summarise ----
+
+        private const int EmergencyHotkeyId = 0xBEEF;
+        private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4;
+        private const uint VK_F12 = 0x7B;
+        private const int WM_HOTKEY = 0x0312;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            try
+            {
+                IntPtr handle = new WindowInteropHelper(this).Handle;
+                HwndSource.FromHwnd(handle)?.AddHook(WndProc);
+                // Ctrl+Alt+Shift+F12 — a global hotkey, so it fires even while the game has focus and the
+                // launcher window is hidden.
+                RegisterHotKey(handle, EmergencyHotkeyId, MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F12);
+            }
+            catch { /* hotkey is a convenience; the tray item and log-window button still work */ }
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_HOTKEY && wParam.ToInt32() == EmergencyHotkeyId)
+            {
+                EmergencyController.Fire("phím tắt khẩn cấp (Ctrl+Alt+Shift+F12)");
+                handled = true;
+            }
+            return IntPtr.Zero;
+        }
+
+        /// <summary>
+        /// The emergency response. Runs synchronously (held by EmergencyController's latch so it runs once at a
+        /// time): snapshot evidence, cut the game's network, close the game, quarantine auto-run files, then show
+        /// a possible-theft alert and a plain summary. Safe to call from the hotkey, the tray, the log window, or
+        /// a watchdog.
+        /// </summary>
+        private void TriggerEmergency(string reason)
+        {
+            GameGuard? guard = _activeGuard;
+            string exeDir = _activeExeDir;
+            IReadOnlyList<string> dataDirs = _activeDataDirs;
+            DateTime since = _sessionStartUtc;
+            string evidenceDir = "";
+
+            var gamePids = new List<int>();
+            if (guard is { GamePid: > 0 }) gamePids.Add(guard.GamePid);
+
+            var deps = new EmergencyMode.Deps
+            {
+                RecentLog = () => SystemSnapshot.TailLines(Diagnostics.GuardLogPath, 200),
+                Processes = () => SystemSnapshot.RunningProcesses(),
+                Connections = () => SystemSnapshot.TcpConnections(gamePids),
+                ChangedFiles = () => SystemSnapshot.ChangedFilesSince(EmergencyRoots(exeDir, dataDirs), since),
+                MakeEvidenceDir = () =>
+                {
+                    evidenceDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "MiniLauncher", "emergency", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+                    Directory.CreateDirectory(evidenceDir);
+                    return evidenceDir;
+                },
+                WriteEvidenceFile = (name, content) =>
+                {
+                    if (evidenceDir.Length > 0) File.WriteAllText(Path.Combine(evidenceDir, name), content);
+                },
+                CutNetwork = () =>
+                {
+                    string[] exes = GameGuard.FindGameExecutables(exeDir);
+                    if (exes.Length > 0)
+                        _emergencyFirewall = new GameFirewall(exes, Array.Empty<IpRange>(), WriteGuardLog);
+                },
+                CloseGame = () => guard?.KillAll(reason),
+                QuarantineAutoRun = () =>
+                    DataWwwSweeper.Sweep(dataDirs, p => Quarantine.Isolate(p, WriteGuardLog), WriteGuardLog),
+                Log = WriteGuardLog,
+            };
+
+            EmergencyReport report = EmergencyMode.Trigger(reason, deps);
+            Dispatcher.Invoke(() => PresentEmergency(report));
+        }
+
+        // The bounded set of locations worth checking for "files changed this session": the install folder and,
+        // under each player-data folder, the loader subtrees + the folder root (not the huge per-map folders).
+        private static List<(string, bool)> EmergencyRoots(string exeDir, IReadOnlyList<string> dataDirs)
+        {
+            var roots = new List<(string, bool)> { (exeDir, true) };
+            foreach (string d in dataDirs)
+            {
+                roots.Add((d, false)); // top level only (debug.test/cmd, win_hotfix)
+                roots.Add((Path.Combine(d, "data", "www"), true));
+                roots.Add((Path.Combine(d, "data", "http", "ma"), true));
+                roots.Add((Path.Combine(d, "data", "http", "photo"), true));
+                roots.Add((Path.Combine(d, "data", "temp", "block_test_cfg"), true));
+            }
+            return roots;
+        }
+
+        private void PresentEmergency(EmergencyReport r)
+        {
+            // 1. Possible-theft alert — the launcher cannot see a theft that happens inside the game, so this is
+            //    worded as a possibility and points at the only sure fix: change the password from the phone.
+            MessageBox.Show(
+                "⚠️ CÓ THỂ TÀI KHOẢN BỊ CHIẾM\n\n" +
+                $"Launcher vừa phát hiện dấu hiệu nghiêm trọng:\n{r.Reason}\n\n" +
+                "Nếu tài khoản bị chiếm, hãy làm NGAY từ ĐIỆN THOẠI:\n" +
+                "  1. Mở Mini World trên điện thoại.\n" +
+                "  2. ĐỔI MẬT KHẨU + bật 2FA.\n" +
+                "  3. Đăng xuất tất cả thiết bị.\n\n" +
+                "Launcher đã đóng game và lưu lại dấu vết, nhưng KHÔNG lấy lại được phiên đã bị trộm từ trước.",
+                "MiniLauncher — nghi bị chiếm tài khoản", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+            // 2. Plain summary of what was found + where the evidence is.
+            MessageBox.Show($"{r.Summary}", "MiniLauncher — chế độ khẩn cấp",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+
+            // 3. Open the evidence folder so she can look.
+            try
+            {
+                if (r.EvidenceDir.Length > 0 && Directory.Exists(r.EvidenceDir))
+                    Process.Start(new ProcessStartInfo { FileName = r.EvidenceDir, UseShellExecute = true });
+            }
+            catch { /* opening Explorer is best-effort */ }
+        }
+
         private void TopBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton == MouseButton.Left) this.DragMove();
@@ -109,6 +245,13 @@ namespace MiniWorldLauncher
         private void Close_Click(object sender, RoutedEventArgs e) => this.Close();
 
         private LogWindow? _logWindow;
+
+        // State of the active game session, so the emergency handler (hotkey/tray/watchdog) can reach it.
+        private GameGuard? _activeGuard;
+        private string _activeExeDir = "";
+        private IReadOnlyList<string> _activeDataDirs = [];
+        private DateTime _sessionStartUtc;
+        private GameFirewall? _emergencyFirewall;
 
         private void OpenLog_Click(object sender, RoutedEventArgs e) => ShowLogWindow();
 
@@ -184,6 +327,7 @@ namespace MiniWorldLauncher
                 bool strict = StrictGuardCheckBox.IsChecked == true;
                 bool netFilter = NetFilterCheckBox.IsChecked == true;
                 bool killSwitch = KillSwitchCheckBox.IsChecked == true;
+                bool blockTelemetry = TelemetryBlockCheckBox.IsChecked == true;
 
                 GameProxy? proxy = null;
                 FileDropWatchdog? dropWatchdog = null;
@@ -193,6 +337,8 @@ namespace MiniWorldLauncher
                 GameGuard? guard = null;
                 FirewallTray? tray = null;
                 List<string> sweptWww = [];
+                _sessionStartUtc = DateTime.UtcNow;
+                _activeExeDir = exeDir;
                 try
                 {
                     // Before the game process is created, sweep its data\www cache for a file the game would
@@ -200,6 +346,7 @@ namespace MiniWorldLauncher
                     // launch). Any such file is quarantined so this launch cannot load it. Runs regardless of the
                     // toggles because it is a pre-launch cleanup, not an active kill.
                     var dataDirs = MiniLauncher.Program.GameDataFolders();
+                    _activeDataDirs = dataDirs;
                     sweptWww = DataWwwSweeper.Sweep(dataDirs, p => Quarantine.Isolate(p, WriteGuardLog), WriteGuardLog);
                     if (sweptWww.Count > 0)
                         WriteGuardLog($"data\\www pre-launch sweep quarantined {sweptWww.Count} suspicious file(s)");
@@ -210,7 +357,8 @@ namespace MiniWorldLauncher
                     if (netFilter)
                     {
                         proxy = new GameProxy(HostFilter.Default(), WriteGuardLog,
-                            onBlocked: host => guard?.KillAll($"game tried to reach a blocked host: {host}"));
+                            onBlocked: host => guard?.KillAll($"game tried to reach a blocked host: {host}"),
+                            blockTelemetry: blockTelemetry);
                         string address = $"http://127.0.0.1:{proxy.Port}";
                         foreach (string name in new[] { "http_proxy", "https_proxy", "all_proxy",
                                                         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" })
@@ -223,14 +371,19 @@ namespace MiniWorldLauncher
                     // normal-user token so code that gets into the game cannot act as admin on the PC.
                     guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog,
                         killOnForeign: killSwitch, deElevate: true);
+                    _activeGuard = guard;
+
+                    // Arm the emergency response (hotkey / tray / log-window button / auto-trigger) for this
+                    // session. Cleared in the finally when the game exits.
+                    EmergencyController.Handler = TriggerEmergency;
 
                     // Catch processes spawned through WMI/COM/scheduled task, which are NOT children of the game
-                    // and so slip past the job object entirely. It always logs+warns; in kill-switch mode it also
-                    // kills the spawned process and force-closes the game.
+                    // and so slip past the job object entirely. It always logs+warns; in kill-switch mode a clear
+                    // spawn kills that process and runs the emergency response (evidence + close + theft alert).
                     spawnWatchdog = new WmiSpawnWatchdog(
                         new[] { Environment.ProcessId, guard.GamePid },
                         killOnDetect: killSwitch,
-                        onAttack: killSwitch ? reason => guard!.KillAll(reason) : null,
+                        onAttack: killSwitch ? reason => EmergencyController.Fire(reason) : null,
                         WriteGuardLog);
 
                     // In kill-switch mode, a dropped executable (or a loose hotfix/debug script) is quarantined
@@ -246,7 +399,7 @@ namespace MiniWorldLauncher
                         dropWatchdog = new FileDropWatchdog(watchDirs, (path, reason) =>
                         {
                             Quarantine.Isolate(path, WriteGuardLog);
-                            guard.KillAll(reason);
+                            EmergencyController.Fire(reason);
                         });
 
                         // Also watch the logon-persistence spots outside the game folder. A new program in the
@@ -256,7 +409,7 @@ namespace MiniWorldLauncher
                         {
                             WriteGuardLog($"PERSISTENCE: {hit.Reason}");
                             if (hit.IsFile) Quarantine.Isolate(hit.Target, WriteGuardLog);
-                            if (hit.ForceClose) guard.KillAll(hit.Reason);
+                            if (hit.ForceClose) EmergencyController.Fire(hit.Reason);
                         }, WriteGuardLog);
 
                         // Watch for the game dialing Mini World's dev/studio hub (120.24.63.165) — the
@@ -310,6 +463,8 @@ namespace MiniWorldLauncher
                 }
                 finally
                 {
+                    EmergencyController.Handler = null;
+                    _activeGuard = null;
                     tray?.Dispose();
                     dropWatchdog?.Dispose();
                     persistenceWatchdog?.Dispose();
@@ -317,6 +472,8 @@ namespace MiniWorldLauncher
                     spawnWatchdog?.Dispose();
                     guard?.Dispose();
                     proxy?.Dispose();
+                    _emergencyFirewall?.Dispose();
+                    _emergencyFirewall = null;
                 }
                 Application.Current.Shutdown();
             }

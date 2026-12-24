@@ -31,8 +31,12 @@ namespace MiniLauncher.Services
 
             _item = new Forms.ToolStripMenuItem("Strict firewall (solo mode)");
             _item.Click += async (_, _) => await ToggleAsync();
+            var emergency = new Forms.ToolStripMenuItem("🚨 Khẩn cấp — dừng & lưu dấu vết");
+            emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)");
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add(_item);
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
             using (var stream = System.Windows.Application.GetResourceStream(
                        new Uri("pack://application:,,,/Assets/Icons/icon.ico")).Stream)
