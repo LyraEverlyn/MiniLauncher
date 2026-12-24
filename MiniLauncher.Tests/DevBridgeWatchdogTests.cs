@@ -107,7 +107,7 @@ namespace MiniLauncher.Tests
         [InlineData(null, false)]
         public void IsGameExecutable_matches_only_known_game_names(string? path, bool expected)
         {
-            Assert.Equal(expected, DevBridgeWatchdog.IsGameExecutable(path));
+            Assert.Equal(expected, GameInstall.IsGameExecutable(path));
         }
 
         [Fact]
@@ -125,10 +125,10 @@ namespace MiniLauncher.Tests
         }
 
         [Fact]
-        public void FromMibAddr_decodes_network_byte_order()
+        public void TcpTable_Address_decodes_network_byte_order()
         {
             uint dw = BitConverter.ToUInt32(IPAddress.Parse(Hub).GetAddressBytes(), 0);
-            Assert.Equal(IPAddress.Parse(Hub), DevBridgeWatchdog.FromMibAddr(dw));
+            Assert.Equal(IPAddress.Parse(Hub), TcpTable.Address(dw));
         }
     }
 }

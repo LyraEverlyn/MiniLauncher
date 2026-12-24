@@ -1,0 +1,225 @@
+<Window x:Class="MiniLauncher.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MiniLauncher"
+        Height="540"
+        Width="960"
+        WindowStyle="None"
+        ResizeMode="CanMinimize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterScreen"
+        Icon="/MiniLauncher;component/Assets/Icons/icon.ico">
+
+    <!-- The clip rounds the window's corners. The window has no title bar, so any empty spot drags it. -->
+    <Grid x:Name="Root"
+          Width="960"
+          Height="540"
+          Background="{StaticResource InkBrush}"
+          TextElement.FontFamily="{StaticResource UiFont}"
+          TextElement.Foreground="White"
+          TextOptions.TextFormattingMode="Ideal"
+          UseLayoutRounding="True"
+          MouseLeftButtonDown="Root_MouseLeftButtonDown">
+        <Grid.Clip>
+            <RectangleGeometry Rect="0,0,960,540" RadiusX="8" RadiusY="8"/>
+        </Grid.Clip>
+
+        <!-- HOME: the artwork is 16:9 like the window, so it shows whole. The controls sit on its purple band. -->
+        <Grid x:Name="HomePage">
+            <Image Source="/MiniLauncher;component/Assets/Backgrounds/bg_miniworld_lobby_main.jpg"
+                   Stretch="UniformToFill"
+                   RenderOptions.BitmapScalingMode="HighQuality"/>
+
+            <DockPanel Height="56" Margin="24,0,24,20" VerticalAlignment="Bottom" LastChildFill="False">
+                <Button x:Name="ProtectionButton"
+                        DockPanel.Dock="Left"
+                        Style="{StaticResource PillButton}"
+                        Padding="18,0,22,0"
+                        ToolTip="Mở trang Bảo vệ"
+                        Click="OpenProtection_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Path x:Name="ShieldIcon"
+                              Width="26" Height="30"
+                              Data="M13,2 L23.5,6 V14 C23.5,21 19.1,25.6 13,28 C6.9,25.6 2.5,21 2.5,14 V6 Z M8.5,14.5 L11.8,17.8 L17.8,11.5"
+                              Stroke="{StaticResource SafeBrush}"
+                              StrokeThickness="2.2"
+                              StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              VerticalAlignment="Center"/>
+                        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ProtectionTitle" FontSize="14" LineHeight="20" FontWeight="SemiBold"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="ProtectionDetail" FontSize="12" LineHeight="17"
+                                       Foreground="{StaticResource MutedTextBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Button>
+
+                <Border DockPanel.Dock="Left" Margin="12,0,0,0" Padding="20,0,8,0" CornerRadius="28"
+                        Background="{StaticResource PanelBrush}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="API ID" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"
+                                   Margin="0,0,12,0" Foreground="{StaticResource MutedTextBrush}"/>
+                        <RadioButton x:Name="Api410" GroupName="ApiId" Content="410" IsChecked="True"
+                                     Style="{StaticResource SegmentButton}" AutomationProperties.Name="API ID 410"/>
+                        <RadioButton x:Name="Api999" GroupName="ApiId" Content="999" Margin="2,0,0,0"
+                                     Style="{StaticResource SegmentButton}" AutomationProperties.Name="API ID 999"/>
+                    </StackPanel>
+                </Border>
+
+                <Button x:Name="LaunchButton"
+                        DockPanel.Dock="Right"
+                        Width="208"
+                        Content="Vào game"
+                        FontSize="21"
+                        FontWeight="Bold"
+                        Style="{StaticResource StartButton}"
+                        Click="LaunchButton_Click"/>
+            </DockPanel>
+        </Grid>
+
+        <!-- PROTECTION -->
+        <Grid x:Name="ProtectionPage" Visibility="Collapsed" Margin="24,28,24,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="20"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="BackButton" Width="40" Height="40" IsCancel="True"
+                        Style="{StaticResource PillButton}"
+                        ToolTip="Về trang chính (Esc)" AutomationProperties.Name="Về trang chính"
+                        Click="Back_Click">
+                    <Path Data="M9,2 L4,7 L9,12" Width="14" Height="14" Stroke="White" StrokeThickness="1.8"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                </Button>
+                <TextBlock Text="Bảo vệ" FontSize="20" FontWeight="Bold" Margin="16,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ProtectionCount" FontSize="13" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource GroupPanel}">
+                    <StackPanel>
+                        <TextBlock Text="Mạng" Style="{StaticResource GroupTitle}"/>
+                        <CheckBox x:Name="NetFilterCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Lọc mạng của game"
+                                  Tag="Mọi kết nối của game đi qua bộ lọc trên máy bạn."
+                                  ToolTip="Không đụng vào tiến trình game. Chỉ tắt nếu game không kết nối được."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="OfficialOnlyCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  Content="Chỉ máy chủ Mini World"
+                                  Tag="Từ chối mọi địa chỉ lạ, kể cả GitHub."
+                                  ToolTip="Khi đang chơi, bấm chuột phải vào biểu tượng ở khay để cho phép một địa chỉ vừa bị chặn. Cần bật Lọc mạng của game."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="TelemetryBlockCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Chặn gửi thông tin máy"
+                                  Tag="Game không gửi được mã máy, IP và lịch sử bấm."
+                                  ToolTip="Chặn các báo cáo game gửi về logpost.miniworldgame.com. Game vẫn chạy bình thường khi thiếu chúng. Cần bật Lọc mạng của game."
+                                  Click="Protection_Click"/>
+                        <StackPanel Margin="0,14">
+                            <TextBlock Text="Tường lửa nghiêm ngặt" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>
+                            <TextBlock Text="Dành cho lúc chơi một mình. Chỉ bật được khi đang chơi, từ biểu tượng ở khay."
+                                       FontSize="12" LineHeight="17" TextWrapping="Wrap"
+                                       Foreground="{StaticResource MutedTextBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource GroupPanel}">
+                    <StackPanel>
+                        <TextBlock Text="Máy tính của bạn" Style="{StaticResource GroupTitle}"/>
+                        <CheckBox x:Name="StrictGuardCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Chặn mở chương trình"
+                                  Tag="Game không mở được cmd hay ứng dụng khác."
+                                  ToolTip="Windows từ chối mọi chương trình game định mở. Tắt nếu game không mở được hoặc trang web trong game bị trắng."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="KillSwitchCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  IsChecked="True"
+                                  Content="Đóng game khi có tấn công"
+                                  Tag="Chỉ tắt khi cần vào cứu acc, xong nhớ bật lại."
+                                  ToolTip="Đóng game ngay khi game mở chương trình khác, vào địa chỉ bị chặn hoặc thả file chạy vào thư mục của nó. Khi tắt, các thứ đó vẫn bị chặn và cách ly, chỉ là game không tự đóng."
+                                  Click="Protection_Click"/>
+                        <CheckBox x:Name="ReadBlockCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  Content="Chặn đọc trình duyệt"
+                                  Tag="Game không đọc được dữ liệu Chrome, Edge, Brave, Discord."
+                                  ToolTip="Nếu trình duyệt hoặc Discord bị lỗi, hãy tắt mục này."
+                                  Click="ReadBlock_Click"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="4">
+                    <Border Style="{StaticResource GroupPanel}">
+                        <StackPanel>
+                            <TextBlock Text="Bạn bè và lời mời" Style="{StaticResource GroupTitle}"/>
+                            <CheckBox x:Name="InviteBlockCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      Content="Chặn lời mời"
+                                      Tag="Từ chối lời mời vào đội và tin đẩy từ bạn bè."
+                                      ToolTip="Giảm rủi ro mã độc gửi qua lời mời. Cần bật Lọc mạng của game."
+                                      Click="Protection_Click"/>
+                            <CheckBox x:Name="FriendListCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      Content="Vẫn hiện danh sách bạn bè"
+                                      Tag="Xem được bạn bè dù đang chặn lời mời."
+                                      ToolTip="Chỉ có tác dụng khi đang bật Chặn lời mời."
+                                      Click="Protection_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="0,16,0,0" Padding="16,14" CornerRadius="8" Background="#4A1730">
+                        <StackPanel>
+                            <TextBlock Text="Khẩn cấp khi đang chơi" Style="{StaticResource GroupTitle}" Foreground="#FFB3C1"/>
+                            <TextBlock Text="Giữ Shift rồi gõ S O S" FontSize="14" LineHeight="20" FontWeight="SemiBold" Margin="0,6"/>
+                            <TextBlock Text="Cắt mạng game, đóng game và lưu dấu vết. Phím dự phòng: Ctrl + Alt + Shift + F12."
+                                       FontSize="12" LineHeight="17" TextWrapping="Wrap" Foreground="#F0CBD6"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- VERSION, LOG, MINIMIZE, CLOSE: drawn straight on the artwork, dark on it and light on the protection page -->
+        <StackPanel x:Name="ChromePanel"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,2,8,0"
+                    TextElement.Foreground="{StaticResource InkBrush}">
+            <TextBlock x:Name="VersionLabel" FontSize="12" FontWeight="SemiBold" Margin="8,0" VerticalAlignment="Center"/>
+            <Button Style="{StaticResource ChromeButton}"
+                    Foreground="{Binding (TextElement.Foreground), ElementName=ChromePanel}"
+                    ToolTip="Nhật ký" AutomationProperties.Name="Nhật ký" Click="OpenLog_Click">
+                <StreamGeometry>M4,2.5 H11 L14,5.5 V15.5 H4 Z M6.7,8.2 H11.3 M6.7,11.2 H11.3</StreamGeometry>
+            </Button>
+            <Button Style="{StaticResource ChromeButton}"
+                    Foreground="{Binding (TextElement.Foreground), ElementName=ChromePanel}"
+                    ToolTip="Thu nhỏ" AutomationProperties.Name="Thu nhỏ" Click="Minimize_Click">
+                <StreamGeometry>M4,9 H14</StreamGeometry>
+            </Button>
+            <Button Style="{StaticResource ChromeButton}"
+                    Foreground="{Binding (TextElement.Foreground), ElementName=ChromePanel}"
+                    ToolTip="Đóng" AutomationProperties.Name="Đóng" Click="Close_Click">
+                <StreamGeometry>M4.5,4.5 L13.5,13.5 M13.5,4.5 L4.5,13.5</StreamGeometry>
+            </Button>
+        </StackPanel>
+    </Grid>
+</Window>
