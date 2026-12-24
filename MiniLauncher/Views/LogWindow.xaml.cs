@@ -33,6 +33,8 @@ namespace MiniLauncher.Views
             Lines.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, _) => CopySelected()));
 
             Refresh();
+            // Not in the XAML: there it would already run for the first tab, while the window is still being built.
+            foreach (var tab in new[] { AlertsTab, NetworkTab, ProtectionTab, AllTab }) tab.Checked += Tab_Checked;
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
             _timer.Tick += (_, _) => Refresh();
             _timer.Start();
@@ -52,7 +54,7 @@ namespace MiniLauncher.Views
         private void Tab_Checked(object sender, RoutedEventArgs e)
         {
             _page = Enum.Parse<LogPage>((string)((RadioButton)sender).Tag);
-            if (_files != null && StatusText != null) ShowPage(keepPlace: false); // not while the window is being built
+            ShowPage(keepPlace: false);
         }
 
         private void ShowPage(bool keepPlace)

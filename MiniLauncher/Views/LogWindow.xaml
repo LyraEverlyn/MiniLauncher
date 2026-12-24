@@ -89,10 +89,10 @@
 
         <!-- Each page is one LogPage; its Tag says which. -->
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12">
-            <RadioButton x:Name="AlertsTab" Style="{StaticResource TabButton}" IsChecked="True" Tag="Alerts" Checked="Tab_Checked"/>
-            <RadioButton x:Name="NetworkTab" Style="{StaticResource TabButton}" Content="Mạng" Tag="Network" Checked="Tab_Checked"/>
-            <RadioButton x:Name="ProtectionTab" Style="{StaticResource TabButton}" Content="Bảo vệ" Tag="Protection" Checked="Tab_Checked"/>
-            <RadioButton x:Name="AllTab" Style="{StaticResource TabButton}" Content="Tất cả" Tag="All" Checked="Tab_Checked"/>
+            <RadioButton x:Name="AlertsTab" Style="{StaticResource TabButton}" IsChecked="True" Tag="Alerts"/>
+            <RadioButton x:Name="NetworkTab" Style="{StaticResource TabButton}" Content="Mạng" Tag="Network"/>
+            <RadioButton x:Name="ProtectionTab" Style="{StaticResource TabButton}" Content="Bảo vệ" Tag="Protection"/>
+            <RadioButton x:Name="AllTab" Style="{StaticResource TabButton}" Content="Tất cả" Tag="All"/>
         </StackPanel>
 
         <Border Grid.Row="2" Background="#120B24" CornerRadius="6" Padding="8,6">
