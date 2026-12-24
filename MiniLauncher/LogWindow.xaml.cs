@@ -163,7 +163,7 @@ namespace MiniWorldLauncher
                     "Dùng khi bạn lỡ bấm nhầm thứ gì đó hoặc thấy bất thường.",
                     "MiniLauncher", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
             {
-                MiniLauncher.Services.EmergencyController.Fire("người dùng bấm Khẩn cấp (cửa sổ Nhật ký)");
+                MiniLauncher.Services.EmergencyController.Fire("người dùng bấm Khẩn cấp (cửa sổ Nhật ký)", manual: true);
             }
         }
 

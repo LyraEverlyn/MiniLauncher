@@ -149,7 +149,7 @@ namespace MiniWorldLauncher
         {
             if (msg == WM_HOTKEY && wParam.ToInt32() == EmergencyHotkeyId)
             {
-                EmergencyController.Fire("phím tắt khẩn cấp (Ctrl+Alt+Shift+F12)");
+                EmergencyController.Fire("phím tắt khẩn cấp (Ctrl+Alt+Shift+F12)", manual: true);
                 handled = true;
             }
             else if (msg == WM_INPUT)
@@ -179,7 +179,7 @@ namespace MiniWorldLauncher
 
                     bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
                     if (_sos.KeyDown(raw.keyboard.VKey, shiftDown, DateTime.Now))
-                        EmergencyController.Fire("cử chỉ khẩn cấp (Shift + S O S)");
+                        EmergencyController.Fire("cử chỉ khẩn cấp (Shift + S O S)", manual: true);
                 }
                 finally { Marshal.FreeHGlobal(buffer); }
             }
@@ -225,7 +225,7 @@ namespace MiniWorldLauncher
         /// a possible-theft alert and a plain summary. Safe to call from the hotkey, the tray, the log window, or
         /// a watchdog.
         /// </summary>
-        private void TriggerEmergency(string reason)
+        private void TriggerEmergency(string reason, bool manual)
         {
             GameGuard? guard = _activeGuard;
             string exeDir = _activeExeDir;
@@ -258,7 +258,7 @@ namespace MiniWorldLauncher
                 {
                     string[] exes = GameGuard.FindGameExecutables(exeDir);
                     if (exes.Length > 0)
-                        _emergencyFirewall = new GameFirewall(exes, Array.Empty<IpRange>(), WriteGuardLog);
+                        _emergencyFirewall = new GameFirewall(exes, Array.Empty<IpRange>(), WriteGuardLog, blockAll: true);
                 },
                 CloseGame = () => guard?.KillAll(reason),
                 QuarantineAutoRun = () =>
@@ -267,7 +267,7 @@ namespace MiniWorldLauncher
             };
 
             EmergencyReport report = EmergencyMode.Trigger(reason, deps);
-            Dispatcher.Invoke(() => PresentEmergency(report));
+            Dispatcher.Invoke(() => PresentEmergency(report, manual));
         }
 
         // The bounded set of locations worth checking for "files changed this session": the install folder and,
@@ -286,13 +286,18 @@ namespace MiniWorldLauncher
             return roots;
         }
 
-        private void PresentEmergency(EmergencyReport r)
+        private void PresentEmergency(EmergencyReport r, bool manual)
         {
             // 1. Possible-theft alert — the launcher cannot see a theft that happens inside the game, so this is
-            //    worded as a possibility and points at the only sure fix: change the password from the phone.
+            //    worded as a possibility and points at the only sure fix: change the password from the phone. The
+            //    opening line differs for a manual trigger (the player pressed it) vs an automatic one (a watchdog
+            //    saw an attack), so a manual run does not falsely claim an attack was detected.
+            string opening = manual
+                ? $"Bạn đã bật chế độ khẩn cấp ({r.Reason})."
+                : $"Launcher vừa phát hiện dấu hiệu nghiêm trọng:\n{r.Reason}";
             MessageBox.Show(
                 "⚠️ CÓ THỂ TÀI KHOẢN BỊ CHIẾM\n\n" +
-                $"Launcher vừa phát hiện dấu hiệu nghiêm trọng:\n{r.Reason}\n\n" +
+                opening + "\n\n" +
                 "Nếu tài khoản bị chiếm, hãy làm NGAY từ ĐIỆN THOẠI:\n" +
                 "  1. Mở Mini World trên điện thoại.\n" +
                 "  2. ĐỔI MẬT KHẨU + bật 2FA.\n" +
@@ -443,11 +448,24 @@ namespace MiniWorldLauncher
                         WriteGuardLog($"Network filter on, proxy {address}");
                     }
 
+                    // Put the game at Windows' lowest trust level (Low integrity). A Low process can't write
+                    // outside folders it is allowed to, so we first label the game's own folders Low (one-time,
+                    // via icacls) so the game itself can still save; new files it creates inherit that label.
+                    // If Low ever stops the game running, set lowIntegrity:false below to fall back to Medium.
+                    const bool lowIntegrity = true;
+                    if (lowIntegrity && !GameFolderIntegrity.HasLabels())
+                    {
+                        var toLabel = new List<string> { exeDir };
+                        toLabel.AddRange(dataDirs);
+                        var labelled = GameFolderIntegrity.LabelLow(toLabel, WriteGuardLog);
+                        WriteGuardLog($"Low-integrity: labelled {labelled.Count} game folder(s) so the Low game can still write");
+                    }
+
                     WriteGuardLog($"Game started, strict={strict}, netFilter={netFilter}, killSwitch={killSwitch}");
                     // deElevate: the launcher runs as admin, but the game must NOT inherit that — start it with a
                     // normal-user token so code that gets into the game cannot act as admin on the PC.
                     guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog,
-                        killOnForeign: killSwitch, deElevate: true);
+                        killOnForeign: killSwitch, deElevate: true, lowIntegrity: lowIntegrity);
                     _activeGuard = guard;
 
                     // Arm the emergency response (hotkey / tray / log-window button / auto-trigger) for this

@@ -53,25 +53,29 @@ namespace MiniLauncher.Services
 
             r.EvidenceDir = Try(d.MakeEvidenceDir, "", r, "create evidence folder") ?? "";
 
-            // 1. Evidence FIRST — before cutting or closing anything, so live connections and running processes
-            //    are captured as they are at the moment of the alarm.
-            r.RecentLog = Try(d.RecentLog, [], r, "read recent log")!;
-            r.Processes = Try(d.Processes, [], r, "list running processes")!;
+            // 1. The live, time-sensitive evidence FIRST — the connections (the exfil channel) and the process
+            //    list — captured while the game is still up, before anything is cut or closed. These are quick.
             r.Connections = Try(d.Connections, [], r, "list live connections")!;
-            r.ChangedFiles = Try(d.ChangedFiles, [], r, "find changed files")!;
+            r.Processes = Try(d.Processes, [], r, "list running processes")!;
 
-            SafeWrite(d, "recent-log.txt", r.RecentLog, r);
-            SafeWrite(d, "processes.txt", r.Processes, r);
-            SafeWrite(d, "connections.txt", r.Connections, r);
-            SafeWrite(d, "changed-files.txt", r.ChangedFiles, r);
-
-            // 2. Cut the game's network (reversible, scoped to the game).
+            // 2. Cut the game's network immediately (reversible, scoped to the game) so any exfil stops now,
+            //    rather than only once the game is closed a few seconds later.
             if (RunStep(d.CutNetwork, r, "cut the game's network")) { r.NetworkCut = true; d.Log("EMERGENCY: game network cut"); }
 
-            // 3. Close the game and its processes.
+            // 3. The slower evidence — walking the game/data folders for changed files, and the log tail — after
+            //    the network is already cut.
+            r.ChangedFiles = Try(d.ChangedFiles, [], r, "find changed files")!;
+            r.RecentLog = Try(d.RecentLog, [], r, "read recent log")!;
+
+            SafeWrite(d, "connections.txt", r.Connections, r);
+            SafeWrite(d, "processes.txt", r.Processes, r);
+            SafeWrite(d, "changed-files.txt", r.ChangedFiles, r);
+            SafeWrite(d, "recent-log.txt", r.RecentLog, r);
+
+            // 4. Close the game and its processes.
             if (RunStep(d.CloseGame, r, "close the game")) { r.GameClosed = true; d.Log("EMERGENCY: game closed"); }
 
-            // 4. Quarantine any unknown auto-run file left behind.
+            // 5. Quarantine any unknown auto-run file left behind.
             r.Quarantined = Try(d.QuarantineAutoRun, [], r, "quarantine auto-run files")!;
             if (r.Quarantined.Count > 0) d.Log($"EMERGENCY: quarantined {r.Quarantined.Count} auto-run file(s)");
 

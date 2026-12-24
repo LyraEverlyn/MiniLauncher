@@ -22,16 +22,19 @@ public sealed class EmergencyModeTests
     }
 
     [Fact]
-    public void CollectsAllEvidenceBeforeCuttingOrClosing()
+    public void SnapshotsLiveEvidenceBeforeCuttingThenCleansUp()
     {
         var order = new List<string>();
         EmergencyMode.Trigger("test", MakeDeps(order));
 
-        int lastEvidence = new[] { order.IndexOf("log"), order.IndexOf("proc"),
-                                   order.IndexOf("conn"), order.IndexOf("changed") }.Max();
-        Assert.True(lastEvidence < order.IndexOf("cut"), "evidence must be gathered before the network is cut");
-        Assert.True(lastEvidence < order.IndexOf("close"), "evidence must be gathered before the game is closed");
-        // Quarantine (cleanup) runs after the game is closed.
+        // The live, time-sensitive evidence (connections, processes) is captured before the network is cut.
+        Assert.True(order.IndexOf("conn") < order.IndexOf("cut"), "connections captured before the cut");
+        Assert.True(order.IndexOf("proc") < order.IndexOf("cut"), "processes captured before the cut");
+        // The slower evidence runs after the cut, but all evidence is gathered before the game is closed.
+        Assert.True(order.IndexOf("cut") < order.IndexOf("changed"));
+        Assert.True(order.IndexOf("changed") < order.IndexOf("close"), "changed files gathered before close");
+        Assert.True(order.IndexOf("log") < order.IndexOf("close"), "log gathered before close");
+        // Cleanup (quarantine) runs after the game is closed.
         Assert.True(order.IndexOf("close") < order.IndexOf("quarantine"));
     }
 

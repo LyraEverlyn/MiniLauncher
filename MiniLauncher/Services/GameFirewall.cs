@@ -35,8 +35,13 @@ namespace MiniLauncher.Services
         /// <param name="executables">Full paths of the game's executables.</param>
         /// <param name="allowed">IPv4 ranges the game may reach.</param>
         /// <param name="onBlocked">Called with "tcp 1.2.3.4:80 game.exe" for each connection refused.</param>
+        /// <param name="blockAll">
+        /// Cut the game off entirely: add only block filters, no permit. Used by the emergency mode. The game
+        /// reaches the network through the launcher's loopback proxy, so NOTHING is permitted here — not even
+        /// loopback — or the game would stay online. With blockAll the <paramref name="allowed"/> list is ignored.
+        /// </param>
         public GameFirewall(IReadOnlyCollection<string> executables, IReadOnlyCollection<IpRange> allowed,
-            Action<string>? onBlocked = null)
+            Action<string>? onBlocked = null, bool blockAll = false)
         {
             if (executables.Count == 0) throw new ArgumentException("No game executables.", nameof(executables));
             _onBlocked = onBlocked;
@@ -56,12 +61,12 @@ namespace MiniLauncher.Services
                 AddSublayer();
                 foreach (Guid layer in new[] { LayerConnectV4, LayerAcceptV4 })
                 {
-                    AddFilter(layer, permit: true, v4: allowed);
+                    if (!blockAll) AddFilter(layer, permit: true, v4: allowed);
                     AddFilter(layer, permit: false);
                 }
                 foreach (Guid layer in new[] { LayerConnectV6, LayerAcceptV6 })
                 {
-                    AddFilter(layer, permit: true, v6Loopback: true);
+                    if (!blockAll) AddFilter(layer, permit: true, v6Loopback: true);
                     AddFilter(layer, permit: false);
                 }
                 Check(FwpmTransactionCommit0(_engine));

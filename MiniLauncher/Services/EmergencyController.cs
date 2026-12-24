@@ -12,19 +12,23 @@ namespace MiniLauncher.Services
         private static readonly object _gate = new();
         private static bool _busy;
 
-        /// <summary>Set by the launcher while a game session is active; null otherwise.</summary>
-        public static Action<string>? Handler { get; set; }
+        /// <summary>
+        /// Set by the launcher while a game session is active; null otherwise. The bool is whether the trigger was
+        /// MANUAL (the player pressed the hotkey / gesture / button) versus automatic (a watchdog saw an attack),
+        /// so the summary can be worded correctly.
+        /// </summary>
+        public static Action<string, bool>? Handler { get; set; }
 
         /// <summary>True only while a game session is active (an emergency can actually do something).</summary>
         public static bool IsArmed => Handler != null;
 
         /// <summary>
-        /// Requests an emergency run with the given reason. Ignored if no session is active, or if one is already
-        /// running (so repeated or simultaneous triggers do not stack).
+        /// Requests an emergency run. <paramref name="manual"/> is true when the player triggered it themselves.
+        /// Ignored if no session is active, or if one is already running (so triggers do not stack).
         /// </summary>
-        public static void Fire(string reason)
+        public static void Fire(string reason, bool manual = false)
         {
-            Action<string>? handler;
+            Action<string, bool>? handler;
             lock (_gate)
             {
                 if (_busy) return;
@@ -32,7 +36,7 @@ namespace MiniLauncher.Services
                 if (handler == null) return;
                 _busy = true;
             }
-            try { handler(reason); }
+            try { handler(reason, manual); }
             finally { lock (_gate) { _busy = false; } }
         }
     }

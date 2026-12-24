@@ -31,11 +31,20 @@ namespace MiniLauncher.Services
             "conhost.exe", "schtasks.exe", "curl.exe", "bitsadmin.exe",
         };
 
-        // Parents that mean "started indirectly" — i.e. not as a child of whoever asked for it. A payload uses
-        // these to step outside the game's job object.
-        private static readonly HashSet<string> SpawnProxyParents = new(StringComparer.OrdinalIgnoreCase)
+        // Parents that mean the process was started indirectly (WMI / COM), not as a child of whoever asked for
+        // it — the specific escape a payload uses to step outside the game's job object. A shell/LOLBin spawned
+        // by one of these while the game runs is treated as an attack and (in kill mode) force-closes the game.
+        private static readonly HashSet<string> AutoKillParents = new(StringComparer.OrdinalIgnoreCase)
         {
-            "wmiprvse.exe", "svchost.exe", "taskeng.exe", "dllhost.exe", "schtasks.exe", "wmic.exe",
+            "wmiprvse.exe", "dllhost.exe",
+        };
+
+        // Parents that ALSO run legitimate background work: svchost hosts the Task Scheduler, so an ordinary
+        // scheduled task firing while Everlyn plays would otherwise be killed (and close the game + raise the
+        // theft alert). For these, a match is LOGGED as noteworthy but never auto-kills on its own.
+        private static readonly HashSet<string> LogOnlyParents = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "svchost.exe", "taskeng.exe", "schtasks.exe", "wmic.exe",
         };
 
         private readonly HashSet<int> _protectedPids;
@@ -88,16 +97,24 @@ namespace MiniLauncher.Services
                 if (!SuspiciousImages.Contains(name)) return;
 
                 string parentName = ParentImageName(parentPid);
-                if (!SpawnProxyParents.Contains(parentName)) return;
+                bool autoKill = AutoKillParents.Contains(parentName);
+                bool logOnly = LogOnlyParents.Contains(parentName);
+                if (!autoKill && !logOnly) return;
 
                 string reason = $"{name} (pid {pid}) was spawned indirectly by {parentName} (pid {parentPid}) " +
                                 "while the game is running — WMI/COM/scheduled-task spawn, escapes the job object";
-                _log($"WMI-SPAWN: {reason}");
 
-                if (_killOnDetect)
+                if (autoKill && _killOnDetect)
                 {
+                    _log($"WMI-SPAWN: {reason}");
                     TryKill(pid, name);
                     _onAttack?.Invoke(reason);
+                }
+                else
+                {
+                    // A background-service parent (e.g. a scheduled task via svchost) is too common to auto-close
+                    // the game on; note it so it shows in the log/evidence, but take no action.
+                    _log($"WMI-SPAWN (note, not acted on — {parentName} also runs legitimate tasks): {reason}");
                 }
             }
             catch (Exception ex)

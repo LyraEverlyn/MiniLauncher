@@ -32,7 +32,7 @@ namespace MiniLauncher.Services
             _item = new Forms.ToolStripMenuItem("Strict firewall (solo mode)");
             _item.Click += async (_, _) => await ToggleAsync();
             var emergency = new Forms.ToolStripMenuItem("🚨 Khẩn cấp — dừng & lưu dấu vết");
-            emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)");
+            emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)", manual: true);
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add(_item);
             menu.Items.Add(new Forms.ToolStripSeparator());
