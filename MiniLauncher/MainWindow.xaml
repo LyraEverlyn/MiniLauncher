@@ -9,7 +9,7 @@
         AllowsTransparency="True"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
-        Icon="/Assets/Icons/icon.ico">
+        Icon="/MiniLauncher;component/Assets/Icons/icon.ico">
 
     <!-- The clip rounds the window's corners. The window has no title bar, so any empty spot drags it. -->
     <Grid x:Name="Root"
@@ -27,7 +27,7 @@
 
         <!-- HOME: the artwork is 16:9 like the window, so it shows whole. The controls sit on its purple band. -->
         <Grid x:Name="HomePage">
-            <Image Source="/Assets/Backgrounds/bg_miniworld_lobby_main.jpg"
+            <Image Source="/MiniLauncher;component/Assets/Backgrounds/bg_miniworld_lobby_main.jpg"
                    Stretch="UniformToFill"
                    RenderOptions.BitmapScalingMode="HighQuality"/>
 

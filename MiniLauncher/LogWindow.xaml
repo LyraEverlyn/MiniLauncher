@@ -10,7 +10,7 @@
         Foreground="White"
         FontFamily="{DynamicResource UiFont}"
         WindowStartupLocation="CenterScreen"
-        Icon="/Assets/Icons/icon.ico">
+        Icon="/MiniLauncher;component/Assets/Icons/icon.ico">
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
