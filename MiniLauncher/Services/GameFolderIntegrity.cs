@@ -71,44 +71,7 @@ namespace MiniLauncher.Services
             catch { return false; }
         }
 
-        /// <summary>
-        /// Runs icacls to set the integrity level of a folder tree. Returns the process exit code, or -1 if the
-        /// process could not even be started. The caller decides what a non-zero code means (with /C it can be
-        /// non-zero while the folder is mostly labelled).
-        /// NOTE: this blocks until icacls exits and can take minutes on a large tree — call it off the UI thread.
-        /// </summary>
         private static int SetLevel(string dir, string level, Action<string> log)
-        {
-            try
-            {
-                // (OI)(CI) so new children inherit; /T applies to existing children; /C /Q keep it quiet and
-                // tolerant of locked files.
-                var psi = new ProcessStartInfo("icacls",
-                    $"\"{dir}\" /setintegritylevel (OI)(CI){level} /T /C /Q")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-                using var p = Process.Start(psi);
-                if (p == null) return -1;
-                // Drain both pipes concurrently BEFORE WaitForExit: icacls can print a line per skipped file and
-                // a full pipe buffer would otherwise deadlock (it blocks writing, we block waiting).
-                var stdout = p.StandardOutput.ReadToEndAsync();
-                var stderr = p.StandardError.ReadToEndAsync();
-                p.WaitForExit();
-                string err = stderr.GetAwaiter().GetResult();
-                _ = stdout.GetAwaiter().GetResult();
-                if (p.ExitCode != 0 && !string.IsNullOrWhiteSpace(err))
-                    log($"integrity: icacls notes for {dir}: {err.Trim().Split('\n').LastOrDefault()?.Trim()}");
-                return p.ExitCode;
-            }
-            catch (Exception ex)
-            {
-                log($"integrity: icacls failed for {dir}: {ex.Message}");
-                return -1;
-            }
-        }
+            => IntegrityLabeler.Set(dir, $"(OI)(CI){level}", log);
     }
 }

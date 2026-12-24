@@ -19,6 +19,8 @@ namespace MiniLauncher.Services
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
         private readonly HashSet<string> _blocked = [];
         private readonly Forms.ToolStripMenuItem _item;
+        private readonly Forms.ToolStripMenuItem _readBlockItem;
+        private readonly Forms.ToolStripMenuItem _inviteBlockItem;
         private readonly Forms.NotifyIcon _icon;
         private StrictFirewall? _firewall;
         private bool _disposed;
@@ -31,10 +33,16 @@ namespace MiniLauncher.Services
 
             _item = new Forms.ToolStripMenuItem("Strict firewall (solo mode)");
             _item.Click += async (_, _) => await ToggleAsync();
+            _readBlockItem = new Forms.ToolStripMenuItem("Chặn game đọc file nhạy cảm (trình duyệt/Discord)");
+            _readBlockItem.Click += async (_, _) => await ToggleReadBlockAsync();
+            _inviteBlockItem = new Forms.ToolStripMenuItem("Chặn kênh lời mời/bạn bè (giảm rủi ro)");
+            _inviteBlockItem.Click += (_, _) => ToggleInviteBlock();
             var emergency = new Forms.ToolStripMenuItem("🚨 Khẩn cấp — dừng & lưu dấu vết");
             emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)", manual: true);
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add(_item);
+            menu.Items.Add(_readBlockItem);
+            menu.Items.Add(_inviteBlockItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
@@ -42,6 +50,10 @@ namespace MiniLauncher.Services
                        new Uri("pack://application:,,,/Assets/Icons/icon.ico")).Stream)
                 _icon.Icon = new System.Drawing.Icon(stream);
             ShowState();
+            ShowReadBlockState();
+            // The invite-channel block only works through the proxy, so it is only usable when the filter is on.
+            _inviteBlockItem.Enabled = _proxy != null;
+            _inviteBlockItem.Checked = _proxy?.BlockInviteChannel ?? false;
         }
 
         private async Task ToggleAsync()
@@ -83,6 +95,64 @@ namespace MiniLauncher.Services
             finally
             {
                 if (!_disposed) ShowState();
+            }
+        }
+
+        // Toggle the No-Read-Up read-block on sensitive folders (browser profiles, Discord). Applying it runs
+        // icacls over those trees, which can take a little while, so it is done off the UI thread with the menu
+        // item disabled. Reversible: toggling off restores normal read access.
+        private async Task ToggleReadBlockAsync()
+        {
+            _readBlockItem.Enabled = false;
+            try
+            {
+                if (SensitiveFolderGuard.HasBlocks())
+                {
+                    await Task.Run(() => SensitiveFolderGuard.Restore(_log));
+                    Notify("Đã bỏ chặn: trình duyệt/Discord đọc lại bình thường.", Forms.ToolTipIcon.Info);
+                }
+                else
+                {
+                    var done = await Task.Run(() => SensitiveFolderGuard.Block(includeDocuments: false, _log));
+                    Notify(done.Count > 0
+                        ? $"Đã chặn game đọc {done.Count} thư mục nhạy cảm. Nếu trình duyệt lỗi, tắt lại mục này."
+                        : "Không tìm thấy thư mục trình duyệt/Discord để chặn.", Forms.ToolTipIcon.Info);
+                }
+            }
+            catch (Exception ex) { _log($"read-block toggle failed: {ex.Message}"); }
+            finally { if (!_disposed) ShowReadBlockState(); }
+        }
+
+        private void ShowReadBlockState()
+        {
+            try
+            {
+                _readBlockItem.Enabled = true;
+                _readBlockItem.Checked = SensitiveFolderGuard.HasBlocks();
+            }
+            catch { /* best-effort menu state */ }
+        }
+
+        // Toggle refusing the team-invite / friend push channel at the proxy. Needs the network filter (proxy) on,
+        // since that is what sees and refuses the channel; without it there is nothing to toggle.
+        private void ToggleInviteBlock()
+        {
+            if (_proxy == null)
+            {
+                Notify("Cần bật 'Bộ lọc mạng' khi mở game thì mới chặn được kênh lời mời.", Forms.ToolTipIcon.Warning);
+                return;
+            }
+            _proxy.BlockInviteChannel = !_proxy.BlockInviteChannel;
+            _inviteBlockItem.Checked = _proxy.BlockInviteChannel;
+            if (_proxy.BlockInviteChannel)
+            {
+                _log("Invite channel block ON (team-invite/friend push refused)");
+                Notify("Đã chặn kênh lời mời/bạn bè. Bạn sẽ không nhận lời mời; tắt lại nếu cần.", Forms.ToolTipIcon.Info);
+            }
+            else
+            {
+                _log("Invite channel block OFF");
+                Notify("Đã mở lại kênh lời mời/bạn bè.", Forms.ToolTipIcon.Info);
             }
         }
 

@@ -48,6 +48,16 @@ namespace MiniLauncher.Services
         // Toggleable at runtime so the player can turn it off if the game ever misbehaves without it.
         public bool BlockTelemetry { get; set; } = true;
 
+        // Opt-in "reduce" mode: refuse the team-invite / friend push channel. The push gateway is allocated over
+        // HTTP on port 19601 (ChatPushWebSocketConn -> /minilb/alloc), so refusing that port stops the gateway
+        // being set up. DEFAULT OFF — turning it on means no invites and possibly no friend-online status. It is a
+        // partial defence (the invite RCE path has others), hence a reduce switch, not a full block.
+        public bool BlockInviteChannel { get; set; }
+
+        // The push-channel ports: 19601 = HTTP alloc (seen through this proxy); 19701/19702 = the raw ws gateways
+        // (direct TCP, so a strict-firewall rule is the backup for those — the proxy only sees HTTP/HTTPS).
+        public static readonly int[] InvitePorts = { 19601, 19701, 19702 };
+
         /// <param name="onBlocked">Called with the host each time a connection is blocked (watchdog hook).</param>
         public GameProxy(HostFilter filter, Action<string> log, Action<string>? onBlocked = null, bool blockTelemetry = true)
         {
@@ -194,6 +204,12 @@ namespace MiniLauncher.Services
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
+            if (BlockInviteChannel && InvitePorts.Contains(port))
+            {
+                RecordInviteBlock(host, port);
+                await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+                return;
+            }
             if (!_filter.IsAllowed(host))
             {
                 Block(host);
@@ -236,6 +252,12 @@ namespace MiniLauncher.Services
             if (BlockTelemetry && HostFilter.IsTelemetry(host))
             {
                 RecordTelemetryBlock(host);
+                await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+                return;
+            }
+            if (BlockInviteChannel && InvitePorts.Contains(port))
+            {
+                RecordInviteBlock(host, port);
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
@@ -360,6 +382,16 @@ namespace MiniLauncher.Services
             bool isNew;
             lock (_lock) isNew = _blocked.Add(host);
             if (isNew) _log($"TELEMETRY BLOCKED {host} (device-info report; game not closed)");
+        }
+
+        // The invite/friend push channel is refused by choice, not because it is an attack, so like telemetry it
+        // must not trip the kill callback — just record and log. The game keeps running.
+        private void RecordInviteBlock(string host, int port)
+        {
+            string key = $"{host}:{port}";
+            bool isNew;
+            lock (_lock) isNew = _blocked.Add(key);
+            if (isNew) _log($"INVITE CHANNEL BLOCKED {key} (team-invite/friend push; game not closed)");
         }
 
         public void Dispose()
