@@ -102,8 +102,14 @@ namespace MiniLauncher.Services
         /// uses this to run an interpreter (e.g. python.exe) as the game so its child processes are what gets
         /// blocked; the real launcher never passes it.
         /// </param>
+        /// <param name="deElevate">
+        /// Start the game WITHOUT the launcher's rights. The launcher runs elevated (admin) so it can cut the
+        /// network, but the game must not inherit that — otherwise code that gets in through the game would have
+        /// admin over the whole PC. When true, the game is started with a SAFER "normal user" token (admin group
+        /// removed, medium integrity), matching the privilege it had before the launcher became elevated.
+        /// </param>
         public static GameGuard Start(string exePath, string arguments, bool strict, Action<string> log,
-            bool killOnForeign = false, IEnumerable<string>? extraAllowed = null)
+            bool killOnForeign = false, IEnumerable<string>? extraAllowed = null, bool deElevate = false)
         {
             var guard = new GameGuard(log, killOnForeign);
             try
@@ -116,7 +122,7 @@ namespace MiniLauncher.Services
                         guard._allowed.Add(Path.GetFullPath(path));
                 guard.LockGameExecutables(gameDir);
                 guard.CreateJob();
-                guard.CreateGameProcess(exePath, arguments, gameDir, strict);
+                guard.CreateGameProcess(exePath, arguments, gameDir, strict, deElevate);
                 new Thread(guard.Watch)
                 {
                     IsBackground = true,
@@ -166,7 +172,7 @@ namespace MiniLauncher.Services
                 throw new Win32Exception();
         }
 
-        private void CreateGameProcess(string exePath, string arguments, string gameDir, bool strict)
+        private void CreateGameProcess(string exePath, string arguments, string gameDir, bool strict, bool deElevate)
         {
             int count = strict ? 3 : 2;
             nuint size = 0;
@@ -195,8 +201,25 @@ namespace MiniLauncher.Services
                 var startup = new STARTUPINFOEXW { lpAttributeList = attributes };
                 startup.StartupInfo.cb = (uint)Marshal.SizeOf<STARTUPINFOEXW>();
                 var commandLine = new StringBuilder($"\"{exePath}\" {arguments}");
-                if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
-                        EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out var process))
+
+                PROCESS_INFORMATION process;
+                if (deElevate)
+                {
+                    // Launch the game WITHOUT the launcher's admin rights, using a SAFER "normal user" token
+                    // (admin group removed, medium integrity). The job/mitigation/child-policy attribute list
+                    // still applies, so the guard keeps working.
+                    IntPtr token = CreateNormalUserToken();
+                    try
+                    {
+                        if (!CreateProcessAsUserW(token, exePath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
+                                EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out process))
+                            throw new Win32Exception();
+                        _log("Game started without admin rights (normal-user token)");
+                    }
+                    finally { CloseHandle(token); }
+                }
+                else if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
+                        EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out process))
                     throw new Win32Exception();
 
                 GamePid = (int)process.dwProcessId;
@@ -215,6 +238,23 @@ namespace MiniLauncher.Services
         {
             if (!UpdateProcThreadAttribute(list, 0, attribute, value, size, IntPtr.Zero, IntPtr.Zero))
                 throw new Win32Exception();
+        }
+
+        // A primary token for a plain, non-administrator user at medium integrity. This is the documented way an
+        // elevated process launches a child that is NOT elevated: SAFER's NORMALUSER level strips the admin group
+        // and lowers the integrity to medium. The caller closes the returned handle.
+        private static IntPtr CreateNormalUserToken()
+        {
+            if (!SaferCreateLevel(SAFER_SCOPEID_USER, SAFER_LEVELID_NORMALUSER, SAFER_LEVEL_OPEN,
+                    out IntPtr level, IntPtr.Zero))
+                throw new Win32Exception();
+            try
+            {
+                if (!SaferComputeTokenFromLevel(level, IntPtr.Zero, out IntPtr token, 0, IntPtr.Zero))
+                    throw new Win32Exception();
+                return token;
+            }
+            finally { SaferCloseLevel(level); }
         }
 
         private void Watch()
@@ -495,6 +535,31 @@ namespace MiniLauncher.Services
             IntPtr processAttributes, IntPtr threadAttributes, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles,
             uint creationFlags, IntPtr environment, string currentDirectory, ref STARTUPINFOEXW startupInfo,
             out PROCESS_INFORMATION processInformation);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CreateProcessAsUserW(IntPtr token, string applicationName, StringBuilder commandLine,
+            IntPtr processAttributes, IntPtr threadAttributes, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles,
+            uint creationFlags, IntPtr environment, string currentDirectory, ref STARTUPINFOEXW startupInfo,
+            out PROCESS_INFORMATION processInformation);
+
+        private const uint SAFER_SCOPEID_USER = 2;
+        private const uint SAFER_LEVELID_NORMALUSER = 0x20000;
+        private const uint SAFER_LEVEL_OPEN = 1;
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SaferCreateLevel(uint scopeId, uint levelId, uint openFlags,
+            out IntPtr levelHandle, IntPtr reserved);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SaferComputeTokenFromLevel(IntPtr levelHandle, IntPtr inAccessToken,
+            out IntPtr outAccessToken, uint flags, IntPtr reserved);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SaferCloseLevel(IntPtr levelHandle);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern SafeProcessHandle OpenProcess(uint access,

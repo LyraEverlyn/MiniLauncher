@@ -199,12 +199,7 @@ namespace MiniWorldLauncher
                     // load+run at startup (the persistence trick an in-game payload uses to re-run itself every
                     // launch). Any such file is quarantined so this launch cannot load it. Runs regardless of the
                     // toggles because it is a pre-launch cleanup, not an active kill.
-                    var dataDirs = new List<string>();
-                    foreach (string id in new[] { "410", "999", "110" })
-                    {
-                        string d = Path.Combine(appDataPath, $"miniworddata{id}");
-                        if (Directory.Exists(d)) dataDirs.Add(d);
-                    }
+                    var dataDirs = MiniLauncher.Program.GameDataFolders();
                     sweptWww = DataWwwSweeper.Sweep(dataDirs, p => Quarantine.Isolate(p, WriteGuardLog), WriteGuardLog);
                     if (sweptWww.Count > 0)
                         WriteGuardLog($"data\\www pre-launch sweep quarantined {sweptWww.Count} suspicious file(s)");
@@ -224,7 +219,10 @@ namespace MiniWorldLauncher
                     }
 
                     WriteGuardLog($"Game started, strict={strict}, netFilter={netFilter}, killSwitch={killSwitch}");
-                    guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog, killOnForeign: killSwitch);
+                    // deElevate: the launcher runs as admin, but the game must NOT inherit that — start it with a
+                    // normal-user token so code that gets into the game cannot act as admin on the PC.
+                    guard = GameGuard.Start(exePath, arguments, strict, WriteGuardLog,
+                        killOnForeign: killSwitch, deElevate: true);
 
                     // Catch processes spawned through WMI/COM/scheduled task, which are NOT children of the game
                     // and so slip past the job object entirely. It always logs+warns; in kill-switch mode it also
@@ -242,11 +240,7 @@ namespace MiniWorldLauncher
                     if (killSwitch)
                     {
                         var watchDirs = new List<string> { exeDir };
-                        foreach (string id in new[] { "410", "999" })
-                        {
-                            string dataDir = Path.Combine(appDataPath, $"miniworddata{id}");
-                            if (Directory.Exists(dataDir)) watchDirs.Add(dataDir);
-                        }
+                        watchDirs.AddRange(MiniLauncher.Program.GameDataFolders());
                         WriteGuardLog($"Watching for dropped files in: {string.Join(", ", watchDirs)}");
 
                         dropWatchdog = new FileDropWatchdog(watchDirs, (path, reason) =>

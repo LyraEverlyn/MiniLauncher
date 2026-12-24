@@ -9,6 +9,19 @@ namespace MiniLauncher
         public static string GameDir => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "miniworldOverseasgame");
 
+        /// <summary>
+        /// Every per-account player-data folder the game uses: %APPDATA%\miniworddata* (410, 999, 110, and ANY
+        /// other id). Found by enumeration, not a fixed list, so a folder for an id we have not seen is watched
+        /// and swept too. (Only folders the game actually loads at runtime, i.e. under %APPDATA%; a manual copy
+        /// elsewhere such as F:\miniworddata410 is not loaded by the game, so it needs no live watching.)
+        /// </summary>
+        public static IReadOnlyList<string> GameDataFolders()
+        {
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            try { return [.. Directory.EnumerateDirectories(appData, "miniworddata*")]; }
+            catch { return []; }
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
