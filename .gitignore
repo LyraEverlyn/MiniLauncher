@@ -1,9 +1,6 @@
 [Bb]in/
 [Oo]bj/
 Publish/
-MiniConsole/bin/
-MiniConsole/obj/
-MiniConsole/Publish/
 Installer/
 .vs/
 .vscode/
@@ -12,3 +9,5 @@ Installer/
 *.DotSettings.user
 *.exe
 *.pdb
+__pycache__/
+ui-snapshots/
