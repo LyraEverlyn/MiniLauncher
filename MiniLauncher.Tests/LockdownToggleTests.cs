@@ -46,6 +46,19 @@ namespace MiniLauncher.Tests
         }
 
         [Fact]
+        public void SanitizeUrlRedactsSecretsButKeepsThePath()
+        {
+            // The evidence log must never record the game's own credentials, but must keep the path/host so we
+            // can see what delivered a payload.
+            Assert.Equal("http://h/server/friend", GameProxy.SanitizeUrl("http://h/server/friend"));
+            Assert.Equal("http://h/a?uin=123&token=***",
+                GameProxy.SanitizeUrl("http://h/a?uin=123&token=abc123"));
+            Assert.Equal("http://h/a?sign=***&sessionid=***&id=7",
+                GameProxy.SanitizeUrl("http://h/a?sign=deadbeef&sessionid=zzz&id=7"));
+            Assert.DoesNotContain("abc123", GameProxy.SanitizeUrl("http://h/a?access_token=abc123"));
+        }
+
+        [Fact]
         public void InviteGatewayFirewallBlocksTheAllocAndRawGatewayPorts()
         {
             Assert.Contains(19601, InviteGatewayFirewall.DefaultPorts); // alloc (proxy backup)

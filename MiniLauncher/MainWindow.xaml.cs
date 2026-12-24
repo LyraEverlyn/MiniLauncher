@@ -342,6 +342,34 @@ namespace MiniWorldLauncher
         private GameFirewall? _emergencyFirewall;
         private readonly SosSequence _sos = new();
 
+        // When the game is force-closed for reaching a blocked (payload) host, save the recent requests it made
+        // through the proxy to the evidence folder — the plain-HTTP request just before the blocked one often
+        // shows what delivered the payload (e.g. a friend-status / room-join fetch). Best-effort; never throws.
+        private void DumpBlockedRequestEvidence(string host, GameProxy? proxy)
+        {
+            try
+            {
+                var requests = proxy?.RecentRequests() ?? [];
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "evidence");
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, $"block_{DateTime.Now:yyyyMMdd_HHmmss_fff}.txt");
+                var lines = new List<string>
+                {
+                    $"Game force-closed: it tried to reach a blocked host: {host}",
+                    $"Time: {DateTime.Now:yyyy-MM-dd HH:mm:ss}",
+                    "",
+                    "Requests the game made through the proxy just before (oldest first; HTTPS shows host only,",
+                    "plain HTTP shows the full URL with sensitive query values redacted):",
+                    "",
+                };
+                lines.AddRange(requests);
+                File.WriteAllText(file, string.Join(Environment.NewLine, lines));
+                WriteGuardLog($"Saved request evidence to {file}");
+            }
+            catch (Exception ex) { WriteGuardLog($"Could not save request evidence: {ex.Message}"); }
+        }
+
         private void OpenLog_Click(object sender, RoutedEventArgs e) => ShowLogWindow();
 
         // Opens the live log, or brings it to the front if it is already open.
@@ -463,7 +491,13 @@ namespace MiniWorldLauncher
                     if (netFilter)
                     {
                         proxy = new GameProxy(HostFilter.Default(), WriteGuardLog,
-                            onBlocked: host => guard?.KillAll($"game tried to reach a blocked host: {host}"),
+                            onBlocked: host =>
+                            {
+                                // Save the requests leading up to the block BEFORE killing, so we can see what
+                                // delivered the payload (e.g. a /server/friend fetch right before a GitHub call).
+                                DumpBlockedRequestEvidence(host, proxy);
+                                guard?.KillAll($"game tried to reach a blocked host: {host}");
+                            },
                             blockTelemetry: blockTelemetry);
                         // Apply the saved invite-channel choice BEFORE the game starts, so if it is on the push
                         // channel is refused from the first connection (the tray can only toggle it afterwards).

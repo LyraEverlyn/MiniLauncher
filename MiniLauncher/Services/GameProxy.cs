@@ -29,6 +29,7 @@ namespace MiniLauncher.Services
         private readonly object _lock = new();
         private readonly HashSet<string> _strictBlocked = [];
         private readonly HashSet<string> _seen = [];
+        private readonly Queue<string> _recent = new(); // rolling log of the last requests, for incident evidence
         private readonly Dictionary<TcpClient, string> _upstreams = [];
         private volatile IReadOnlyList<IpRange>? _strictRanges;
         private int _connections;
@@ -192,7 +193,14 @@ namespace MiniLauncher.Services
                     if (parts.Length < 2) return;
                     string method = parts[0];
 
-                    if (method.Equals("CONNECT", StringComparison.OrdinalIgnoreCase))
+                    bool isConnect = method.Equals("CONNECT", StringComparison.OrdinalIgnoreCase);
+                    // Keep a short, privacy-safe history of what the game asked for, so that when a blocked host
+                    // forces a kill we can dump the requests that led up to it and find where the payload came
+                    // from. For HTTPS we only see the CONNECT host:port (the path is encrypted); for plain HTTP we
+                    // see the full URL, with sensitive query values redacted.
+                    RecordRequest($"{method} {(isConnect ? parts[1] : SanitizeUrl(parts[1]))}");
+
+                    if (isConnect)
                         await HandleConnectAsync(stream, parts[1]);
                     else
                         await HandlePlainAsync(stream, parts[1], headerBytes);
@@ -404,6 +412,48 @@ namespace MiniLauncher.Services
             catch (SocketException) { }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
+        }
+
+        // The last requests the game made through the proxy, oldest first — written to the evidence folder when a
+        // blocked host forces a kill, so the request(s) that led to the payload fetch can be identified.
+        public IReadOnlyList<string> RecentRequests()
+        {
+            lock (_lock) return _recent.ToArray();
+        }
+
+        private void RecordRequest(string entry)
+        {
+            string line = $"{DateTime.Now:HH:mm:ss.fff}  {entry}";
+            lock (_lock)
+            {
+                _recent.Enqueue(line);
+                while (_recent.Count > 50) _recent.Dequeue();
+            }
+        }
+
+        // Keep the path, but redact the VALUE of any query parameter whose name looks like a secret (token, sign,
+        // session, password, …) so the evidence file never records the game's own credentials.
+        internal static string SanitizeUrl(string target)
+        {
+            int q = target.IndexOf('?');
+            if (q < 0) return target;
+            string query = target[(q + 1)..];
+            var cleaned = query.Split('&').Select(pair =>
+            {
+                int eq = pair.IndexOf('=');
+                if (eq <= 0) return pair;
+                return IsSensitiveKey(pair[..eq]) ? pair[..eq] + "=***" : pair;
+            });
+            return target[..q] + "?" + string.Join("&", cleaned);
+        }
+
+        private static bool IsSensitiveKey(string key)
+        {
+            key = key.ToLowerInvariant();
+            foreach (string s in new[] { "token", "auth", "sign", "secret", "passwd", "password", "pwd",
+                                         "ticket", "session", "sessionid", "sig", "credential" })
+                if (key.Contains(s)) return true;
+            return false;
         }
 
         private void Block(string host)
