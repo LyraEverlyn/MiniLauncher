@@ -37,5 +37,15 @@ namespace MiniLauncher.Services
             get => Get("invite_block.on");
             set => Set("invite_block.on", value);
         }
+
+        /// <summary>
+        /// Whether the game may reach only the official servers. On unless the player turned it off, so the marker
+        /// file records "off".
+        /// </summary>
+        public static bool OfficialOnlyOn
+        {
+            get => !Get("official_only.off");
+            set => Set("official_only.off", !value);
+        }
     }
 }

@@ -31,7 +31,9 @@ namespace MiniLauncher.Services
         private readonly HashSet<string> _seen = [];
         private readonly Queue<string> _recent = new(); // rolling log of the last requests, for incident evidence
         private readonly Dictionary<TcpClient, string> _upstreams = [];
+        private readonly HashSet<string> _allowedThisSession = new(StringComparer.OrdinalIgnoreCase);
         private volatile IReadOnlyList<IpRange>? _strictRanges;
+        private volatile bool _officialOnly;
         private int _connections;
 
         public int Port { get; }
@@ -67,6 +69,73 @@ namespace MiniLauncher.Services
         // whatever host or port the server hands out.
         public static bool IsInvitePath(string? path) =>
             !string.IsNullOrEmpty(path) && path.Contains("/minilb/", StringComparison.OrdinalIgnoreCase);
+
+        private static readonly HostFilter OfficialFilter = HostFilter.OfficialOnly();
+
+        /// <summary>Raised the first time a host is refused only because it is not an official server.</summary>
+        public Action<string>? OnUnlisted { get; set; }
+
+        /// <summary>
+        /// Refuse every host that is not an official game server, instead of only the known payload hosts. This
+        /// catches a payload on a host nobody has listed yet. Can be switched during play; switching it on closes
+        /// open connections it no longer permits.
+        /// </summary>
+        public bool OfficialOnly
+        {
+            get => _officialOnly;
+            set
+            {
+                _officialOnly = value;
+                if (!value) return;
+                TcpClient[] drop;
+                lock (_lock)
+                    drop = _upstreams.Where(u => Judge(u.Value) != Verdict.Allowed).Select(u => u.Key).ToArray();
+                foreach (var client in drop) client.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Permits one unlisted host until the launcher closes. A known payload host stays refused.
+        /// </summary>
+        public void AllowForSession(string host)
+        {
+            lock (_lock) _allowedThisSession.Add(Normalize(host));
+        }
+
+        private enum Verdict { Allowed, PayloadHost, NotOfficial }
+
+        private static string Normalize(string host) => host.Trim().TrimEnd('.').ToLowerInvariant();
+
+        private Verdict Judge(string host)
+        {
+            if (!_filter.IsAllowed(host)) return Verdict.PayloadHost;
+            if (!_officialOnly || OfficialFilter.IsAllowed(host)) return Verdict.Allowed;
+            lock (_lock)
+                return _allowedThisSession.Contains(Normalize(host)) ? Verdict.Allowed : Verdict.NotOfficial;
+        }
+
+        // Applies the host rules and records a refusal. A known payload host counts as an attack (onBlocked). An
+        // unlisted one does not: it may be a harmless third party, so it is refused without closing the game.
+        private bool Refuses(string host, string request)
+        {
+            switch (Judge(host))
+            {
+                case Verdict.PayloadHost:
+                    Block(host, request);
+                    return true;
+                case Verdict.NotOfficial:
+                    bool isNew;
+                    lock (_lock) isNew = _blocked.Add(host);
+                    if (isNew)
+                    {
+                        _log($"NOT OFFICIAL, REFUSED {request}");
+                        OnUnlisted?.Invoke(host);
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
         /// <param name="onBlocked">Called with the host each time a connection is blocked (watchdog hook).</param>
         public GameProxy(HostFilter filter, Action<string> log, Action<string>? onBlocked = null, bool blockTelemetry = true)
@@ -122,12 +191,12 @@ namespace MiniLauncher.Services
         {
             bool isNew;
             lock (_lock) isNew = _seen.Add($"{host}:{port}");
-            if (isNew) _log($"NET {host}:{port}");
 
             var upstream = new TcpClient();
             try
             {
                 IPAddress[] addresses = await Dns.GetHostAddressesAsync(host.Trim('[', ']'), _cts.Token);
+                if (isNew) _log($"NET {host}:{port} -> {string.Join(", ", addresses.Take(4).Select(a => a.ToString()))}");
                 if (_strictRanges is { } ranges)
                 {
                     addresses = addresses.Where(a => IsStrictAllowed(ranges, host, a)).ToArray();
@@ -152,6 +221,7 @@ namespace MiniLauncher.Services
             }
             catch
             {
+                if (isNew) _log($"NET {host}:{port} could not be reached");
                 Release(upstream);
                 return null;
             }
@@ -234,9 +304,8 @@ namespace MiniLauncher.Services
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
-            if (!_filter.IsAllowed(host))
+            if (Refuses(host, $"CONNECT {host}:{port}"))
             {
-                Block(host);
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
@@ -251,7 +320,7 @@ namespace MiniLauncher.Services
             try
             {
                 await WriteAsync(client, "HTTP/1.1 200 Connection Established\r\n\r\n");
-                await PumpAsync(client, upstream.GetStream());
+                await PumpAsync(client, upstream.GetStream(), $"{host}:{port}");
             }
             finally { Release(upstream); }
         }
@@ -289,9 +358,8 @@ namespace MiniLauncher.Services
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
-            if (!_filter.IsAllowed(host))
+            if (Refuses(host, $"http://{host}:{port}{path}"))
             {
-                Block(host);
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
             }
@@ -394,9 +462,9 @@ namespace MiniLauncher.Services
         }
 
         // Copy bytes both ways until either side closes.
-        private async Task PumpAsync(NetworkStream a, NetworkStream b)
+        private async Task PumpAsync(NetworkStream a, NetworkStream b, string? tunnel = null)
         {
-            var one = CopyAsync(a, b);
+            var one = tunnel == null ? CopyAsync(a, b) : CopyCheckingServerNameAsync(a, b, tunnel);
             var two = CopyAsync(b, a);
             await Task.WhenAny(one, two);
         }
@@ -417,6 +485,45 @@ namespace MiniLauncher.Services
             catch (SocketException) { }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
+        }
+
+        // Client side of an HTTPS tunnel. The name in the TLS greeting must pass the same rules as the name in the
+        // CONNECT line; otherwise the game could ask for an allowed host (or address) and then talk to another
+        // site behind the same CDN. Only the client's direction waits, so a server that speaks first still works.
+        private async Task CopyCheckingServerNameAsync(NetworkStream client, NetworkStream upstream, string tunnel)
+        {
+            var head = new byte[TlsClientHello.MaxLength];
+            int length = 0;
+            try
+            {
+                while (true)
+                {
+                    int read = await client.ReadAsync(head.AsMemory(length), _cts.Token);
+                    if (read == 0) return;
+                    length += read;
+                    if (!TlsClientHello.TryRead(head.AsSpan(0, length), out string? name))
+                    {
+                        if (length < head.Length) continue; // the greeting is still arriving
+                        _log($"TLS greeting too long to check, REFUSED {tunnel}");
+                        return;
+                    }
+                    if (name == null) break; // not TLS, or no name sent
+                    if (HostFilter.IsTelemetry(name) && BlockTelemetry)
+                    {
+                        RecordTelemetryBlock(name);
+                        return;
+                    }
+                    if (Judge(name) == Verdict.Allowed) break;
+                    string request = $"TLS name {name} inside the tunnel to {tunnel}";
+                    RecordRequest(request); // before the refusal, which saves the history as evidence
+                    Refuses(name, request);
+                    return;
+                }
+                await upstream.WriteAsync(head.AsMemory(0, length), _cts.Token);
+            }
+            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException
+                                          or ObjectDisposedException) { return; }
+            await CopyAsync(client, upstream);
         }
 
         // The last requests the game made through the proxy, oldest first — written to the evidence folder when a
@@ -461,11 +568,11 @@ namespace MiniLauncher.Services
             return false;
         }
 
-        private void Block(string host)
+        private void Block(string host, string request)
         {
             bool isNew;
             lock (_lock) isNew = _blocked.Add(host);
-            if (isNew) _log($"NET BLOCKED {host}");
+            if (isNew) _log($"NET BLOCKED {request}");
             _onBlocked?.Invoke(host);
         }
 

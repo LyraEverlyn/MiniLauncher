@@ -50,6 +50,19 @@ namespace MiniLauncher.Services
             "miniaixue.com", "miniworldbox.com", "mini.me",
         ];
 
+        // The only non-Mini World host the game's scripts call for a player feature (chat translation). Listed as
+        // the exact API host: other googleapis.com names (storage, for one) serve files anybody can upload.
+        public static readonly ImmutableArray<string> OfficialThirdPartyHosts = ["translation.googleapis.com"];
+
+        // Room servers the game is handed as a bare address instead of a name. Single addresses only, because the
+        // neighbouring ones can be rented by anyone. A new one is refused and logged as "NOT OFFICIAL"; add it
+        // here once it is confirmed.
+        public static readonly ImmutableArray<string> OfficialAddresses = ["165.154.193.156"];
+
+        /// <summary>Allow only the game's own servers, refuse every other host.</summary>
+        public static HostFilter OfficialOnly() =>
+            new([.. OfficialHosts, .. OfficialThirdPartyHosts, .. OfficialAddresses], allowlist: true);
+
         // The game's own telemetry / device-info reporting endpoints. logpost2.miniworldgame.com carries
         // device_id, ip address, country, game_session_id and a click history (seen in a captured POST). These
         // are SUBDOMAINS of an official host, so the normal allow/deny rules let them through (strict mode allows

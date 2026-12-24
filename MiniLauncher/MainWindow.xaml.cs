@@ -481,14 +481,18 @@ namespace MiniWorldLauncher
                               $"killSwitch={killSwitch}, telemetry={blockTelemetry} ===");
 
                 GameProxy? proxy = null;
-                FileDropWatchdog? dropWatchdog = null;
-                PersistenceWatchdog? persistenceWatchdog = null;
-                DevBridgeWatchdog? devBridgeWatchdog = null;
+                SessionWatchdogs? watchdogs = null;
                 WmiSpawnWatchdog? spawnWatchdog = null;
                 GameGuard? guard = null;
                 FirewallTray? tray = null;
                 InviteGatewayFirewall? inviteFirewall = null;
                 List<string> sweptWww = [];
+                // The watchdogs run on their own threads, so the tray is reached through the dispatcher.
+                Action<string> attackResponse = SessionWatchdogs.Response(killSwitch,
+                    close: reason => EmergencyController.Fire(reason),
+                    warn: reason => Dispatcher.BeginInvoke(() => tray?.Warn(
+                        $"Đã chặn một dấu hiệu tấn công, game vẫn mở (chế độ cứu acc): {reason}")),
+                    WriteGuardLog);
                 _sessionStartUtc = DateTime.UtcNow;
                 _activeExeDir = exeDir;
                 try
@@ -530,6 +534,8 @@ namespace MiniWorldLauncher
                         // Apply the saved invite-channel choice BEFORE the game starts, so if it is on the push
                         // channel is refused from the first connection (the tray can only toggle it afterwards).
                         proxy.BlockInviteChannel = LockdownSettings.InviteBlockOn;
+                        proxy.OfficialOnly = LockdownSettings.OfficialOnlyOn;
+                        WriteGuardLog($"Official servers only: {(proxy.OfficialOnly ? "ON" : "OFF")}");
                         if (proxy.BlockInviteChannel)
                         {
                             WriteGuardLog("Invite channel block ON (saved setting) — team-invite/friend push refused");
@@ -580,49 +586,18 @@ namespace MiniWorldLauncher
                     EmergencyController.Handler = TriggerEmergency;
 
                     // Catch processes spawned through WMI/COM/scheduled task, which are NOT children of the game
-                    // and so slip past the job object entirely. It always logs+warns; in kill-switch mode a clear
-                    // spawn kills that process and runs the emergency response (evidence + close + theft alert).
+                    // and so slip past the job object entirely. A clear spawn is always killed; what follows is the
+                    // same as for the other watchdogs (close the game, or warn in rescue mode).
                     spawnWatchdog = new WmiSpawnWatchdog(
                         new[] { Environment.ProcessId, guard.GamePid },
-                        killOnDetect: killSwitch,
-                        onAttack: killSwitch ? reason => EmergencyController.Fire(reason) : null,
+                        killOnDetect: true,
+                        onAttack: attackResponse,
                         WriteGuardLog);
 
-                    // In kill-switch mode, a dropped executable (or a loose hotfix/debug script) is quarantined
-                    // (moved out of the folder so it cannot be run/reloaded later) and the game is force-closed.
                     // Watch both the install folder (executables) and the per-account data folders
                     // (miniworddata410/999 — where the loose scripts the main VM reloads actually live).
-                    if (killSwitch)
-                    {
-                        var watchDirs = new List<string> { exeDir };
-                        watchDirs.AddRange(MiniLauncher.Program.GameDataFolders());
-                        WriteGuardLog($"Watching for dropped files in: {string.Join(", ", watchDirs)}");
-
-                        dropWatchdog = new FileDropWatchdog(watchDirs, (path, reason) =>
-                        {
-                            Quarantine.Isolate(path, WriteGuardLog);
-                            EmergencyController.Fire(reason);
-                        });
-
-                        // Also watch the logon-persistence spots outside the game folder. A new program in the
-                        // Startup folder is a clear attack sign (quarantine + force-close); a Run-key change is
-                        // noisier, so it is logged and warned about but does not force-close on its own.
-                        persistenceWatchdog = new PersistenceWatchdog(hit =>
-                        {
-                            WriteGuardLog($"PERSISTENCE: {hit.Reason}");
-                            if (hit.IsFile) Quarantine.Isolate(hit.Target, WriteGuardLog);
-                            if (hit.ForceClose) EmergencyController.Fire(hit.Reason);
-                        }, WriteGuardLog);
-
-                        // Watch for the game dialing Mini World's dev/studio hub (120.24.63.165) — the
-                        // WebSocket that carries the dohttp/dostring remote-code channel. A retail client
-                        // never connects there. For this one case the game is NOT force-closed: the
-                        // connection is cut and logged/warned instead, so legitimate studio use is only
-                        // interrupted, not killed. The clearer attack signs above still force-close.
-                        devBridgeWatchdog = new DevBridgeWatchdog(log: WriteGuardLog);
-                        WriteGuardLog("Watching for dev-bridge hub connections (cut + warn, not close): " +
-                                      string.Join(", ", DevBridgeWatchdog.DefaultHubIps));
-                    }
+                    watchdogs = new SessionWatchdogs([exeDir, .. MiniLauncher.Program.GameDataFolders()],
+                        attackResponse, WriteGuardLog);
 
                     // The strict firewall is off until the player turns it on from the tray icon.
                     tray = new FirewallTray(GameGuard.FindGameExecutables(exeDir), proxy, WriteGuardLog);
@@ -638,7 +613,7 @@ namespace MiniWorldLauncher
                     WriteGuardLog($"Game exited, kill={guard.KillReason ?? "(none)"}, {blocked.Count} programs blocked, " +
                         $"{blockedHosts.Count} hosts blocked, proxy saw {proxy?.ConnectionCount ?? 0} connections");
 
-                    string? devBridgeContact = devBridgeWatchdog?.ContactReason;
+                    string? devBridgeContact = watchdogs?.DevBridgeContact;
                     if (guard.KillReason != null || blocked.Count > 0 || blockedHosts.Count > 0
                         || devBridgeContact != null || sweptWww.Count > 0)
                     {
@@ -669,9 +644,7 @@ namespace MiniWorldLauncher
                     _sos.Reset();
                     _activeGuard = null;
                     tray?.Dispose();
-                    dropWatchdog?.Dispose();
-                    persistenceWatchdog?.Dispose();
-                    devBridgeWatchdog?.Dispose();
+                    watchdogs?.Dispose();
                     spawnWatchdog?.Dispose();
                     guard?.Dispose();
                     proxy?.Dispose();
