@@ -25,6 +25,10 @@ namespace MiniLauncher.Services
             "cache/", "caches/", "temp/", "tmp/", "logs/", "log/", "userdefault/",
             "crashdump/", "crash/", "dump/", "dumps/", "download/", "downloads/",
             "gameapp.log",
+            // The game and its embedded browser (CEF) write these themselves at runtime, so they are
+            // noise in the check rather than a sign of tampering.
+            "gpucache/", "blob_storage/", "code cache/",
+            "microlanucherlog.txt", "microbrowserlog.txt", "microbrowserrenderprocesslog.txt",
         ];
     }
 

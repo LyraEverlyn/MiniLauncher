@@ -48,14 +48,34 @@ namespace MiniWorldLauncher
                     $"\n\n{title}:\n" + string.Join("\n", items.Take(15).Select(x => "  " + x)) +
                     (items.Count > 15 ? $"\n  …(+{items.Count - 15} more)" : "");
 
-                MessageBox.Show(
+                const string title = "MiniLauncher — game file check";
+                var choice = MessageBox.Show(
                     "Some game files differ from the trusted baseline." +
                     Section("Changed", report.Modified) +
                     Section("Missing", report.Missing) +
                     Section("New program/library", report.UnexpectedExecutables) +
-                    "\n\nIf you just updated the game this is expected — you can re-make the baseline. " +
-                    "Otherwise treat it as a warning.",
-                    "MiniLauncher — game file check", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "\n\nDid you just update or reinstall the game?" +
+                    "\n\n• Yes — trust these files and re-make the baseline. Do this ONLY after the " +
+                    "install/update has fully finished, so a half-installed game is not trusted." +
+                    "\n• No — keep the current baseline and treat this as a warning.",
+                    title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+                if (choice == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        int count = await Task.Run(() => GameManifest.Generate(gameDir));
+                        WriteGuardLog($"Baseline re-made by user from the game-file check: {count} files");
+                        MessageBox.Show($"Baseline updated — {count} files are now trusted.",
+                            title, MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteGuardLog($"Re-make baseline failed: {ex.Message}");
+                        MessageBox.Show($"Could not re-make the baseline:\n{ex.Message}",
+                            title, MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                }
             }
             catch (Exception ex) { WriteGuardLog($"Game-file check failed: {ex.Message}"); }
         }
