@@ -72,24 +72,34 @@ namespace MiniLauncher.Services
 
         private void Watch()
         {
-            while (!_cts.IsCancellationRequested)
+            // The whole loop is guarded: Dispose() cancels and disposes the token source from another
+            // thread, and if that races with a read of the token here the WaitHandle is already gone. An
+            // unhandled exception on this background thread would take the launcher down with it, so a
+            // dispose-race must exit quietly instead.
+            try
             {
-                try
+                while (!_cts.IsCancellationRequested)
                 {
-                    foreach (Conn conn in _connections())
+                    try
                     {
-                        if (!IsHub(conn.Remote)) continue;
-                        string? path = _resolvePid(conn.Pid);
-                        if (!IsGameExecutable(path)) continue;
-                        Handle(conn, path);
+                        foreach (Conn conn in _connections())
+                        {
+                            if (!IsHub(conn.Remote)) continue;
+                            string? path = _resolvePid(conn.Pid);
+                            if (!IsGameExecutable(path)) continue;
+                            Handle(conn, path);
+                        }
                     }
+                    catch (Exception ex)
+                    {
+                        _log($"(dev-bridge watchdog poll failed: {ex.Message})");
+                    }
+                    _cts.Token.WaitHandle.WaitOne(PollIntervalMs);
                 }
-                catch (Exception ex)
-                {
-                    _log($"(dev-bridge watchdog poll failed: {ex.Message})");
-                }
-                _cts.Token.WaitHandle.WaitOne(PollIntervalMs);
             }
+            catch (ObjectDisposedException) { /* disposed during shutdown — stop quietly */ }
+            catch (OperationCanceledException) { /* cancelled during shutdown — stop quietly */ }
+            catch (Exception ex) { _log($"(dev-bridge watchdog stopped: {ex.Message})"); }
         }
 
         // Cut the link every time it appears; warn (and remember) only on the first contact, to avoid log spam.
@@ -177,7 +187,8 @@ namespace MiniLauncher.Services
 
         public void Dispose()
         {
-            _cts.Cancel();
+            try { _cts.Cancel(); }
+            catch (ObjectDisposedException) { }
             _cts.Dispose();
         }
 

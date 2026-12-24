@@ -111,6 +111,20 @@ namespace MiniLauncher.Tests
         }
 
         [Fact]
+        public void Dispose_while_polling_does_not_throw_and_is_idempotent()
+        {
+            // Disposing races the background poll thread's read of the token source; it must not crash.
+            for (int i = 0; i < 20; i++)
+            {
+                var w = new DevBridgeWatchdog(
+                    hubIps: [Hub], resolvePid: _ => GameExe,
+                    connections: () => [new DevBridgeWatchdog.Conn(IPAddress.Parse(Hub), 4242u, null)]);
+                w.Dispose();
+                w.Dispose(); // second dispose must be safe too
+            }
+        }
+
+        [Fact]
         public void FromMibAddr_decodes_network_byte_order()
         {
             uint dw = BitConverter.ToUInt32(IPAddress.Parse(Hub).GetAddressBytes(), 0);
