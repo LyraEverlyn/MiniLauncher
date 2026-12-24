@@ -52,8 +52,12 @@ namespace MiniLauncher.Services
 
         protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e)
         {
-            var box = e.ImageRectangle;
-            float unit = Math.Min(box.Width, box.Height) / 14f;
+            // At high DPI e.ImageRectangle is wider than the room left of the text and starts outside the menu, so
+            // center the mark in that room instead.
+            int room = e.ToolStrip is { Padding.Left: > 0 } strip ? strip.Padding.Left : e.ImageRectangle.Right;
+            float size = Math.Min(room, e.Item.Height) * 0.6f;
+            var box = new RectangleF((room - size) / 2f, (e.Item.Height - size) / 2f, size, size);
+            float unit = size / 14f;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var pen = new Pen(e.Item.Enabled ? Accent : Dimmed, 2f * unit)
             {
