@@ -28,6 +28,8 @@ namespace MiniWorldLauncher
         public LogWindow()
         {
             InitializeComponent();
+            // Show the real running build in the title bar (the installed-apps list can't tell you the build).
+            this.Title = $"MiniLauncher v{MiniLauncher.Services.AppInfo.Version} — Nhật ký bảo vệ";
 
             // Show the tail that already exists, then follow new lines from the end of the file.
             LoadExistingTail();
@@ -152,6 +154,18 @@ namespace MiniWorldLauncher
             {
                 MessageBox.Show($"Không mở được file log:\n{ex.Message}", "MiniLauncher",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void Emergency_Click(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show(
+                    "Chạy CHẾ ĐỘ KHẨN CẤP?\n\n" +
+                    "Sẽ: lưu dấu vết → cắt mạng game → đóng game → cách ly file lạ → tóm tắt.\n" +
+                    "Dùng khi bạn lỡ bấm nhầm thứ gì đó hoặc thấy bất thường.",
+                    "MiniLauncher", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+            {
+                MiniLauncher.Services.EmergencyController.Fire("người dùng bấm Khẩn cấp (cửa sổ Nhật ký)", manual: true);
             }
         }
 

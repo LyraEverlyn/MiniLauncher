@@ -19,7 +19,13 @@ namespace MiniLauncher.Services
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
         private readonly HashSet<string> _blocked = [];
         private readonly Forms.ToolStripMenuItem _item;
+        private readonly Forms.ToolStripMenuItem _readBlockItem;
+        private readonly Forms.ToolStripMenuItem _inviteBlockItem;
+        private readonly Forms.ToolStripMenuItem _officialOnlyItem;
+        private readonly Forms.ToolStripMenuItem _allowLastItem;
+        private readonly Forms.ToolStripMenuItem _friendListItem;
         private readonly Forms.NotifyIcon _icon;
+        private string? _lastUnlisted;
         private StrictFirewall? _firewall;
         private bool _disposed;
 
@@ -31,13 +37,85 @@ namespace MiniLauncher.Services
 
             _item = new Forms.ToolStripMenuItem("Strict firewall (solo mode)");
             _item.Click += async (_, _) => await ToggleAsync();
+            _readBlockItem = new Forms.ToolStripMenuItem("Chặn game đọc file nhạy cảm (trình duyệt/Discord)");
+            _readBlockItem.Click += async (_, _) => await ToggleReadBlockAsync();
+            _inviteBlockItem = new Forms.ToolStripMenuItem("Chặn kênh lời mời/bạn bè (giảm rủi ro)");
+            _inviteBlockItem.Click += (_, _) => ToggleInviteBlock();
+            _officialOnlyItem = new Forms.ToolStripMenuItem("Chỉ cho game vào máy chủ Mini World");
+            _officialOnlyItem.Click += (_, _) => ToggleOfficialOnly();
+            _allowLastItem = new Forms.ToolStripMenuItem { Visible = false };
+            _allowLastItem.Click += (_, _) => AllowLastUnlisted();
+            _friendListItem = new Forms.ToolStripMenuItem("    Vẫn hiện danh sách bạn bè");
+            _friendListItem.Click += (_, _) => ToggleFriendList();
+            var emergency = new Forms.ToolStripMenuItem("🚨 Khẩn cấp — dừng & lưu dấu vết");
+            emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)", manual: true);
             var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add(_officialOnlyItem);
+            menu.Items.Add(_allowLastItem);
             menu.Items.Add(_item);
+            menu.Items.Add(_readBlockItem);
+            menu.Items.Add(_inviteBlockItem);
+            menu.Items.Add(_friendListItem);
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
             using (var stream = System.Windows.Application.GetResourceStream(
                        new Uri("pack://application:,,,/Assets/Icons/icon.ico")).Stream)
                 _icon.Icon = new System.Drawing.Icon(stream);
             ShowState();
+            ShowReadBlockState();
+            // The invite-channel block only works through the proxy, so it is only usable when the filter is on.
+            _inviteBlockItem.Enabled = _proxy != null;
+            _inviteBlockItem.Checked = _proxy?.BlockInviteChannel ?? false;
+            _friendListItem.Enabled = _inviteBlockItem.Checked; // only matters while the channel is refused
+            _friendListItem.Checked = _proxy?.AllowFriendList ?? false;
+            _officialOnlyItem.Enabled = _proxy != null;
+            _officialOnlyItem.Checked = _proxy?.OfficialOnly ?? false;
+            if (_proxy != null)
+                _proxy.OnUnlisted = host => _dispatcher.BeginInvoke(() => OnUnlisted(host));
+        }
+
+        /// <summary>Shows a warning balloon. Call on the UI thread.</summary>
+        public void Warn(string text) => Notify(text, Forms.ToolTipIcon.Warning);
+
+        private void ToggleFriendList()
+        {
+            if (_proxy == null) return;
+            _proxy.AllowFriendList = !_proxy.AllowFriendList;
+            LockdownSettings.FriendListOn = _proxy.AllowFriendList; // remember for next launch
+            _friendListItem.Checked = _proxy.AllowFriendList;
+            _log($"Friend list while invites are refused: {(_proxy.AllowFriendList ? "ON" : "OFF")}");
+        }
+
+        private void ToggleOfficialOnly()
+        {
+            if (_proxy == null) return;
+            _proxy.OfficialOnly = !_proxy.OfficialOnly;
+            LockdownSettings.OfficialOnlyOn = _proxy.OfficialOnly; // remember for next launch
+            _officialOnlyItem.Checked = _proxy.OfficialOnly;
+            if (!_proxy.OfficialOnly) _allowLastItem.Visible = false;
+            _log($"Official servers only: {(_proxy.OfficialOnly ? "ON" : "OFF")}");
+            Notify(_proxy.OfficialOnly
+                ? "Game chỉ vào được máy chủ Mini World. Địa chỉ khác bị từ chối."
+                : "Đã tắt. Game vào được mọi địa chỉ, trừ các trang chứa mã độc đã biết.", Forms.ToolTipIcon.Info);
+        }
+
+        private void OnUnlisted(string host)
+        {
+            if (_disposed || _proxy is not { OfficialOnly: true }) return;
+            _lastUnlisted = host;
+            _allowLastItem.Text = $"Cho phép {host} trong lần chơi này";
+            _allowLastItem.Visible = true;
+            Notify($"Đã từ chối địa chỉ lạ: {host}. Nếu phòng bạn tin tưởng không vào được, bấm chuột phải vào " +
+                   "biểu tượng này để cho phép. Nếu không chắc, cứ để chặn.", Forms.ToolTipIcon.Warning);
+        }
+
+        private void AllowLastUnlisted()
+        {
+            if (_proxy == null || _lastUnlisted == null) return;
+            _proxy.AllowForSession(_lastUnlisted);
+            _allowLastItem.Visible = false;
+            _log($"Allowed for this session by the player: {_lastUnlisted}");
         }
 
         private async Task ToggleAsync()
@@ -79,6 +157,73 @@ namespace MiniLauncher.Services
             finally
             {
                 if (!_disposed) ShowState();
+            }
+        }
+
+        // Toggle the No-Read-Up read-block on sensitive folders (browser profiles, Discord). Applying it runs
+        // icacls over those trees, which can take a little while, so it is done off the UI thread with the menu
+        // item disabled. Reversible: toggling off restores normal read access.
+        private async Task ToggleReadBlockAsync()
+        {
+            _readBlockItem.Enabled = false;
+            try
+            {
+                if (SensitiveFolderGuard.HasBlocks())
+                {
+                    await Task.Run(() => SensitiveFolderGuard.Restore(_log));
+                    Notify("Đã bỏ chặn: trình duyệt/Discord đọc lại bình thường.", Forms.ToolTipIcon.Info);
+                }
+                else
+                {
+                    int candidates = SensitiveFolderGuard.SensitiveFolders(includeDocuments: false).Count;
+                    var done = await Task.Run(() => SensitiveFolderGuard.Block(includeDocuments: false, _log));
+                    if (done.Count > 0)
+                        Notify($"Đã chặn game đọc {done.Count} thư mục nhạy cảm (đã kiểm chứng). " +
+                               "Nếu trình duyệt lỗi, tắt lại mục này.", Forms.ToolTipIcon.Info);
+                    else if (candidates > 0)
+                        Notify("KHÔNG chặn được (xem Nhật ký). Chưa được bảo vệ.", Forms.ToolTipIcon.Warning);
+                    else
+                        Notify("Không tìm thấy thư mục trình duyệt/Discord để chặn.", Forms.ToolTipIcon.Info);
+                }
+            }
+            catch (Exception ex) { _log($"read-block toggle failed: {ex.Message}"); }
+            finally { if (!_disposed) ShowReadBlockState(); }
+        }
+
+        private void ShowReadBlockState()
+        {
+            try
+            {
+                _readBlockItem.Enabled = true;
+                _readBlockItem.Checked = SensitiveFolderGuard.HasBlocks();
+            }
+            catch { /* best-effort menu state */ }
+        }
+
+        // Toggle refusing the team-invite / friend push channel at the proxy. Needs the network filter (proxy) on,
+        // since that is what sees and refuses the channel; without it there is nothing to toggle.
+        private void ToggleInviteBlock()
+        {
+            if (_proxy == null)
+            {
+                Notify("Cần bật 'Bộ lọc mạng' khi mở game thì mới chặn được kênh lời mời.", Forms.ToolTipIcon.Warning);
+                return;
+            }
+            _proxy.BlockInviteChannel = !_proxy.BlockInviteChannel;
+            LockdownSettings.InviteBlockOn = _proxy.BlockInviteChannel; // remember for next launch
+            _inviteBlockItem.Checked = _proxy.BlockInviteChannel;
+            _friendListItem.Enabled = _proxy.BlockInviteChannel;
+            if (_proxy.BlockInviteChannel)
+            {
+                _log("Invite channel block ON (team-invite/friend push refused)");
+                Notify("Đã bật chặn kênh lời mời/bạn bè. Cách chặn đầy đủ (gồm cả chặn cổng gateway) chỉ áp " +
+                       "dụng khi MỞ LẠI game — nếu game đang mở, hãy mở lại. Chỉ coi là chắc chắn chặn được khi " +
+                       "nhật ký hiện dòng 'INVITE CHANNEL BLOCKED'.", Forms.ToolTipIcon.Info);
+            }
+            else
+            {
+                _log("Invite channel block OFF");
+                Notify("Đã mở lại kênh lời mời/bạn bè.", Forms.ToolTipIcon.Info);
             }
         }
 

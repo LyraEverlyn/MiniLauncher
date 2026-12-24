@@ -34,6 +34,11 @@ namespace MiniLauncher.Services
             "api.telegram.org", "telegram.org", "webhook.site", "requestbin.com", "pipedream.net",
             "beeceptor.com", "interactsh.com", "oast.fun", "oast.online", "oast.pro", "burpcollaborator.net",
             "discordapp.com", "discord.gg", "canary.discord.com", "ptb.discord.com",
+            // MoonExec cheat-injector payload host: injectdll.exe fetches its DLL from moon.freesrv.com
+            // (/api/v1/payload). The game never uses it. NOTE: this only covers traffic that goes through the
+            // game proxy — the injector is usually a SEPARATE process, so this is defence-in-depth, not a full
+            // block; a machine-wide block (hosts file / firewall) would be needed to stop the injector itself.
+            "freesrv.com",
         ];
 
         // The official Mini World domains read from the decompiled game scripts. Not exhaustive: some roots
@@ -44,6 +49,50 @@ namespace MiniLauncher.Services
             "mini1.cn", "miniworldgame.com", "miniworldplus.com",
             "miniaixue.com", "miniworldbox.com", "mini.me",
         ];
+
+        // The only non-Mini World host the game's scripts call for a player feature (chat translation). Listed as
+        // the exact API host: other googleapis.com names (storage, for one) serve files anybody can upload.
+        public static readonly ImmutableArray<string> OfficialThirdPartyHosts = ["translation.googleapis.com"];
+
+        // Room servers the game is handed as a bare address instead of a name. Single addresses only, because the
+        // neighbouring ones can be rented by anyone. A new one is refused and logged as "NOT OFFICIAL"; add it
+        // here once it is confirmed.
+        public static readonly ImmutableArray<string> OfficialAddresses = ["165.154.193.156"];
+
+        /// <summary>Allow only the game's own servers, refuse every other host.</summary>
+        public static HostFilter OfficialOnly() =>
+            new([.. OfficialHosts, .. OfficialThirdPartyHosts, .. OfficialAddresses], allowlist: true);
+
+        // The game's own telemetry / device-info reporting endpoints. logpost2.miniworldgame.com carries
+        // device_id, ip address, country, game_session_id and a click history (seen in a captured POST). These
+        // are SUBDOMAINS of an official host, so the normal allow/deny rules let them through (strict mode allows
+        // all of miniworldgame.com); IsTelemetry is checked separately so they can be blocked in any mode. The
+        // game keeps working without them (telemetry is fire-and-forget), but if it ever misbehaves the launcher
+        // has an off switch. Third-party analytics are included; the list is conservative — more reporting hosts
+        // can be added after reading them off guard.log on the device.
+        public static readonly ImmutableArray<string> TelemetryHosts =
+        [
+            "logpost.miniworldgame.com", "logpost2.miniworldgame.com",
+            "google-analytics.com", "analytics.google.com", "app-measurement.com",
+        ];
+
+        /// <summary>
+        /// True for a device-info / telemetry reporting host the game does not need. Matches the known report
+        /// hosts and any <c>logpost*.miniworldgame.com</c> sibling.
+        /// </summary>
+        public static bool IsTelemetry(string host)
+        {
+            host = host.Trim().ToLowerInvariant().TrimEnd('.');
+            if (host.StartsWith('[') && host.EndsWith(']')) host = host[1..^1];
+            foreach (string t in TelemetryHosts)
+                if (host == t || host.EndsWith("." + t)) return true;
+            // logpost, logpost2, logpost3, … under the official domain.
+            int firstDot = host.IndexOf('.');
+            if (firstDot > 0 && host[(firstDot + 1)..] == "miniworldgame.com"
+                && host[..firstDot].StartsWith("logpost", StringComparison.Ordinal))
+                return true;
+            return false;
+        }
 
         private readonly ImmutableHashSet<string> _hosts;
         private readonly bool _allowlist;

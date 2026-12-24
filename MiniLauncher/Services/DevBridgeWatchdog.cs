@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -8,20 +7,22 @@ using Microsoft.Win32.SafeHandles;
 namespace MiniLauncher.Services
 {
     /// <summary>
-    /// Watches for the game connecting to Mini World's developer/studio hub and force-closes the game the
-    /// moment it does.
+    /// Watches for the game connecting to Mini World's developer/studio hub and cuts that connection,
+    /// without closing the game.
     /// </summary>
     /// <remarks>
     /// The game's "dev-to-game" bridge (the <c>__dev_to_game_*</c> globals in scriptsupport.lua) exposes
     /// <c>client.dohttp</c>/<c>dostring</c>/<c>dofile</c> — fetch-a-URL-and-run, run-a-string, read-a-file-and-run
     /// — to whatever drives the bridge. The bridge is a WebSocket the game dials OUT to a fixed hub
     /// (<c>ws://120.24.63.165:4000</c>, with a dev HTTP port 4103), and it only runs when the client is in
-    /// developer mode. A normal retail client never connects there, so a connection to that address while
-    /// playing is treated as a sign that the remote-code path is live, and the game is force-closed at once.
+    /// developer mode. A normal retail client never connects there.
     ///
-    /// This works in any network-filter mode (it does not need the strict WFP firewall or the HTTP proxy, which
-    /// a raw WebSocket to a bare IP bypasses). Only connections owned by a game executable trip it, so a
-    /// separate studio/editor process the player runs themselves is left alone.
+    /// On contact the watchdog logs a warning and aborts that one TCP connection (best effort: needs the
+    /// launcher to be elevated), leaving the rest of the game running. It keeps watching and cuts the link
+    /// again if it reconnects. It does not force-close the game — that response is reserved for clearer attack
+    /// signs (a dropped executable, a shell, a logon-persistence change). It works in any network-filter mode
+    /// (a raw WebSocket to a bare IP bypasses the HTTP proxy) and only acts on connections owned by a game
+    /// executable, so a separate studio/editor process the player runs themselves is left alone.
     /// </remarks>
     public sealed class DevBridgeWatchdog : IDisposable
     {
@@ -36,30 +37,30 @@ namespace MiniLauncher.Services
 
         private const int PollIntervalMs = 300;
 
+        /// <summary>A current TCP connection: the remote address, the owning process, and how to abort it.</summary>
+        public readonly record struct Conn(IPAddress Remote, uint Pid, Action? Sever);
+
         private readonly IPAddress[] _hubIps;
         private readonly Action<string> _log;
-        private readonly Action<string> _onContact;
+        private readonly Action<string>? _onContact;
         private readonly Func<uint, string?> _resolvePid;
-        private readonly Func<IEnumerable<(IPAddress Remote, uint Pid)>> _connections;
+        private readonly Func<IEnumerable<Conn>> _connections;
         private readonly CancellationTokenSource _cts = new();
-        private int _tripped;
+        private int _warned;
+
+        /// <summary>Set the first time a game process is seen reaching the hub; names what was cut.</summary>
+        public string? ContactReason { get; private set; }
 
         /// <param name="onContact">
-        /// Called once, with a human reason, the first time a game process connects to the hub. Wire this to the
-        /// guard's force-close.
+        /// Called once, with a human reason, the first time a game process connects to the hub. Wire this to a
+        /// log/warning — NOT to a force-close.
         /// </param>
         /// <param name="hubIps">Hub addresses to watch; defaults to <see cref="DefaultHubIps"/>.</param>
-        /// <param name="resolvePid">
-        /// Maps an owning process id to its executable path, for the test to inject a fake. The real launcher
-        /// uses the OS.
-        /// </param>
-        /// <param name="connections">
-        /// Source of current TCP connections (remote address + owning pid), for the test to inject a fake. The
-        /// real launcher reads them from the OS.
-        /// </param>
-        public DevBridgeWatchdog(Action<string> onContact, Action<string>? log = null,
+        /// <param name="resolvePid">Maps an owning pid to its executable path; the test injects a fake.</param>
+        /// <param name="connections">Source of current TCP connections; the test injects a fake.</param>
+        public DevBridgeWatchdog(Action<string>? onContact = null, Action<string>? log = null,
             IEnumerable<string>? hubIps = null, Func<uint, string?>? resolvePid = null,
-            Func<IEnumerable<(IPAddress Remote, uint Pid)>>? connections = null)
+            Func<IEnumerable<Conn>>? connections = null)
         {
             _onContact = onContact;
             _log = log ?? (_ => { });
@@ -71,33 +72,49 @@ namespace MiniLauncher.Services
 
         private void Watch()
         {
-            while (!_cts.IsCancellationRequested)
+            // The whole loop is guarded: Dispose() cancels and disposes the token source from another
+            // thread, and if that races with a read of the token here the WaitHandle is already gone. An
+            // unhandled exception on this background thread would take the launcher down with it, so a
+            // dispose-race must exit quietly instead.
+            try
             {
-                try
+                while (!_cts.IsCancellationRequested)
                 {
-                    foreach ((IPAddress remote, uint pid) in _connections())
+                    try
                     {
-                        if (!IsHub(remote)) continue;
-                        string? path = _resolvePid(pid);
-                        if (!IsGameExecutable(path)) continue;
-                        Trip($"game connected to the Mini World dev-bridge hub {remote} " +
-                             $"(pid {pid}{(path != null ? ", " + Path.GetFileName(path) : "")}) — " +
-                             "this is the remote-code (dohttp/dostring) channel");
-                        return;
+                        foreach (Conn conn in _connections())
+                        {
+                            if (!IsHub(conn.Remote)) continue;
+                            string? path = _resolvePid(conn.Pid);
+                            if (!IsGameExecutable(path)) continue;
+                            Handle(conn, path);
+                        }
                     }
+                    catch (Exception ex)
+                    {
+                        _log($"(dev-bridge watchdog poll failed: {ex.Message})");
+                    }
+                    _cts.Token.WaitHandle.WaitOne(PollIntervalMs);
                 }
-                catch (Exception ex)
-                {
-                    _log($"(dev-bridge watchdog poll failed: {ex.Message})");
-                }
-                _cts.Token.WaitHandle.WaitOne(PollIntervalMs);
             }
+            catch (ObjectDisposedException) { /* disposed during shutdown — stop quietly */ }
+            catch (OperationCanceledException) { /* cancelled during shutdown — stop quietly */ }
+            catch (Exception ex) { _log($"(dev-bridge watchdog stopped: {ex.Message})"); }
         }
 
-        private void Trip(string reason)
+        // Cut the link every time it appears; warn (and remember) only on the first contact, to avoid log spam.
+        private void Handle(Conn conn, string? path)
         {
-            if (Interlocked.Exchange(ref _tripped, 1) != 0) return;
-            _onContact(reason);
+            string reason = $"game connected to the Mini World dev-bridge hub {conn.Remote} " +
+                            $"(pid {conn.Pid}{(path != null ? ", " + Path.GetFileName(path) : "")}) — " +
+                            "the remote-code (dohttp/dostring) channel; cutting the connection";
+            if (Interlocked.Exchange(ref _warned, 1) == 0)
+            {
+                ContactReason = reason;
+                _log($"WARNING: {reason}");
+                _onContact?.Invoke(reason);
+            }
+            conn.Sever?.Invoke();
         }
 
         private bool IsHub(IPAddress remote) => Array.Exists(_hubIps, ip => ip.Equals(remote));
@@ -113,7 +130,7 @@ namespace MiniLauncher.Services
         /// <summary>Builds an <see cref="IPAddress"/> from a MIB row's network-byte-order address field.</summary>
         internal static IPAddress FromMibAddr(uint dwAddr) => new(BitConverter.GetBytes(dwAddr));
 
-        private IEnumerable<(IPAddress Remote, uint Pid)> EnumerateTcpConnections()
+        private IEnumerable<Conn> EnumerateTcpConnections()
         {
             int size = 0;
             GetExtendedTcpTable(IntPtr.Zero, ref size, false, AF_INET, TCP_TABLE_OWNER_PID_ALL, 0);
@@ -130,14 +147,35 @@ namespace MiniLauncher.Services
                 {
                     var row = Marshal.PtrToStructure<MIB_TCPROW_OWNER_PID>(rows + i * rowSize);
                     // Established or still connecting — either way it is reaching the hub.
-                    if (row.state is MIB_TCP_STATE_ESTAB or MIB_TCP_STATE_SYN_SENT)
-                        yield return (FromMibAddr(row.dwRemoteAddr), row.dwOwningPid);
+                    if (row.state is not (MIB_TCP_STATE_ESTAB or MIB_TCP_STATE_SYN_SENT)) continue;
+                    MIB_TCPROW_OWNER_PID r = row;
+                    yield return new Conn(FromMibAddr(r.dwRemoteAddr), r.dwOwningPid, () => Sever(r));
                 }
             }
             finally
             {
                 Marshal.FreeHGlobal(table);
             }
+        }
+
+        // Abort one connection by setting its TCB to DELETE. Needs admin; if the launcher is not elevated this
+        // fails and the warning in the log is the only effect, so the log line is the honest signal.
+        private void Sever(MIB_TCPROW_OWNER_PID owner)
+        {
+            var row = new MIB_TCPROW
+            {
+                dwState = MIB_TCP_STATE_DELETE_TCB,
+                dwLocalAddr = owner.dwLocalAddr,
+                dwLocalPort = owner.dwLocalPort,
+                dwRemoteAddr = owner.dwRemoteAddr,
+                dwRemotePort = owner.dwRemotePort,
+            };
+            uint result = SetTcpEntry(ref row);
+            if (result == 0)
+                _log("dev-bridge connection cut (SetTcpEntry ok)");
+            else
+                _log($"(could not cut dev-bridge connection, error {result}" +
+                     (result == ERROR_ACCESS_DENIED ? " — run the launcher as administrator to cut it" : "") + ")");
         }
 
         private static string? ResolveProcessPath(uint pid)
@@ -151,7 +189,8 @@ namespace MiniLauncher.Services
 
         public void Dispose()
         {
-            _cts.Cancel();
+            try { _cts.Cancel(); }
+            catch (ObjectDisposedException) { }
             _cts.Dispose();
         }
 
@@ -159,7 +198,9 @@ namespace MiniLauncher.Services
         private const int TCP_TABLE_OWNER_PID_ALL = 5;
         private const uint MIB_TCP_STATE_SYN_SENT = 3;
         private const uint MIB_TCP_STATE_ESTAB = 5;
+        private const uint MIB_TCP_STATE_DELETE_TCB = 12;
         private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        private const uint ERROR_ACCESS_DENIED = 5;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct MIB_TCPROW_OWNER_PID
@@ -172,9 +213,22 @@ namespace MiniLauncher.Services
             public uint dwOwningPid;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MIB_TCPROW
+        {
+            public uint dwState;
+            public uint dwLocalAddr;
+            public uint dwLocalPort;
+            public uint dwRemoteAddr;
+            public uint dwRemotePort;
+        }
+
         [DllImport("iphlpapi.dll", SetLastError = true)]
         private static extern uint GetExtendedTcpTable(IntPtr table, ref int size,
             [MarshalAs(UnmanagedType.Bool)] bool order, uint af, int tableClass, uint reserved);
+
+        [DllImport("iphlpapi.dll")]
+        private static extern uint SetTcpEntry(ref MIB_TCPROW row);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern SafeProcessHandle OpenProcess(uint access,

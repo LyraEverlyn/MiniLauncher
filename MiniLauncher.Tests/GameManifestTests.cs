@@ -74,6 +74,10 @@ public sealed class GameManifestTests : IDisposable
     [InlineData("GameApp.log", true)]
     [InlineData("logs/x.log", true)]
     [InlineData("userdefault/7265/ss/trigger/config.lua", true)] // map data folder: soft-whitelisted
+    [InlineData("GPUCache/data_0", true)]                        // CEF GPU cache: runtime noise
+    [InlineData("GPUCache/index", true)]
+    [InlineData("MicroBrowserLog.txt", true)]                    // embedded-browser log
+    [InlineData("MicroLanucherLog.txt", true)]
     [InlineData("libiworld.dll", false)]
     [InlineData("assets/map.pkg", false)]
     public void IsMutableMatchesExpected(string rel, bool expected)
