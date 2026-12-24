@@ -3,7 +3,8 @@ using MiniLauncher.Services;
 
 namespace MiniLauncher.Views
 {
-    // The window itself. The protection page is in MainWindow.Protection.cs, a play session in MainWindow.Session.cs.
+    // The window itself. The protection page is in MainWindow.Protection.cs and
+    // MainWindow.DeviceId.cs, a play session in MainWindow.Session.cs.
     public partial class MainWindow : Window
     {
         private readonly IUserPrompts _prompts = new MessageBoxPrompts();
@@ -15,6 +16,7 @@ namespace MiniLauncher.Views
             InitializeComponent();
             VersionLabel.Text = $"v{AppInfo.Version}";
             LoadProtection();
+            ShowDeviceId();
             this.Loaded += MainWindow_Loaded;
         }
 

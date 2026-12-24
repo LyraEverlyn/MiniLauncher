@@ -76,6 +76,21 @@
         </Setter>
     </Style>
 
+    <!-- A button inside a group on the protection page. -->
+    <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource PillButton}">
+        <Setter Property="Background" Value="{StaticResource SelectedBrush}"/>
+        <Setter Property="Height" Value="28"/>
+        <Setter Property="Padding" Value="11,0"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="StartButton" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource PanelBrush}"/>
