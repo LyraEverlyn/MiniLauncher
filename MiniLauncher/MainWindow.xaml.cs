@@ -127,10 +127,22 @@ namespace MiniWorldLauncher
                 IntPtr handle = new WindowInteropHelper(this).Handle;
                 HwndSource.FromHwnd(handle)?.AddHook(WndProc);
                 // Ctrl+Alt+Shift+F12 — a global hotkey, so it fires even while the game has focus and the
-                // launcher window is hidden.
+                // launcher window is hidden. Kept as a backup for the "Shift + S O S" gesture below.
                 RegisterHotKey(handle, EmergencyHotkeyId, MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F12);
+
+                // Raw Input (background sink) so the memorable gesture "hold Shift and type S O S" is seen even
+                // while the game has focus. Raw Input only receives key events — it is not a hook into the game,
+                // so it does not touch the game process (no injection / no ban risk).
+                var rid = new RAWINPUTDEVICE
+                {
+                    usUsagePage = 0x01, // generic desktop
+                    usUsage = 0x06,     // keyboard
+                    dwFlags = RIDEV_INPUTSINK,
+                    hwndTarget = handle,
+                };
+                RegisterRawInputDevices([rid], 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
             }
-            catch { /* hotkey is a convenience; the tray item and log-window button still work */ }
+            catch { /* the gesture/hotkey are a convenience; the tray item and log-window button still work */ }
         }
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -140,8 +152,72 @@ namespace MiniWorldLauncher
                 EmergencyController.Fire("phím tắt khẩn cấp (Ctrl+Alt+Shift+F12)");
                 handled = true;
             }
+            else if (msg == WM_INPUT)
+            {
+                HandleRawInput(lParam);
+            }
             return IntPtr.Zero;
         }
+
+        private void HandleRawInput(IntPtr hRawInput)
+        {
+            // Only look at keys while a game session is active — outside a session nothing is read.
+            if (!EmergencyController.IsArmed) return;
+            try
+            {
+                uint size = 0;
+                GetRawInputData(hRawInput, RID_INPUT, IntPtr.Zero, ref size, (uint)Marshal.SizeOf<RAWINPUTHEADER>());
+                if (size == 0) return;
+                IntPtr buffer = Marshal.AllocHGlobal((int)size);
+                try
+                {
+                    if (GetRawInputData(hRawInput, RID_INPUT, buffer, ref size,
+                            (uint)Marshal.SizeOf<RAWINPUTHEADER>()) != size) return;
+                    var raw = Marshal.PtrToStructure<RAWINPUT>(buffer);
+                    if (raw.header.dwType != RIM_TYPEKEYBOARD) return;
+                    if ((raw.keyboard.Flags & RI_KEY_BREAK) != 0) return; // key-up: ignore
+
+                    bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+                    if (_sos.KeyDown(raw.keyboard.VKey, shiftDown, DateTime.Now))
+                        EmergencyController.Fire("cử chỉ khẩn cấp (Shift + S O S)");
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            catch { /* a malformed raw-input packet must never crash the launcher */ }
+        }
+
+        private const int WM_INPUT = 0x00FF;
+        private const uint RIDEV_INPUTSINK = 0x00000100;
+        private const uint RID_INPUT = 0x10000003;
+        private const uint RIM_TYPEKEYBOARD = 1;
+        private const ushort RI_KEY_BREAK = 1;
+        private const int VK_SHIFT = 0x10;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RAWINPUTDEVICE { public ushort usUsagePage, usUsage; public uint dwFlags; public IntPtr hwndTarget; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RAWINPUTHEADER { public uint dwType, dwSize; public IntPtr hDevice, wParam; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RAWKEYBOARD
+        {
+            public ushort MakeCode, Flags, Reserved, VKey;
+            public uint Message, ExtraInformation;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RAWINPUT { public RAWINPUTHEADER header; public RAWKEYBOARD keyboard; }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint num, uint size);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint GetRawInputData(IntPtr hRawInput, uint command, IntPtr data, ref uint size, uint headerSize);
+
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
 
         /// <summary>
         /// The emergency response. Runs synchronously (held by EmergencyController's latch so it runs once at a
@@ -252,6 +328,7 @@ namespace MiniWorldLauncher
         private IReadOnlyList<string> _activeDataDirs = [];
         private DateTime _sessionStartUtc;
         private GameFirewall? _emergencyFirewall;
+        private readonly SosSequence _sos = new();
 
         private void OpenLog_Click(object sender, RoutedEventArgs e) => ShowLogWindow();
 
@@ -464,6 +541,7 @@ namespace MiniWorldLauncher
                 finally
                 {
                     EmergencyController.Handler = null;
+                    _sos.Reset();
                     _activeGuard = null;
                     tray?.Dispose();
                     dropWatchdog?.Dispose();

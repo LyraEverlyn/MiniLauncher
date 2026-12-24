@@ -15,6 +15,9 @@ namespace MiniLauncher.Services
         /// <summary>Set by the launcher while a game session is active; null otherwise.</summary>
         public static Action<string>? Handler { get; set; }
 
+        /// <summary>True only while a game session is active (an emergency can actually do something).</summary>
+        public static bool IsArmed => Handler != null;
+
         /// <summary>
         /// Requests an emergency run with the given reason. Ignored if no session is active, or if one is already
         /// running (so repeated or simultaneous triggers do not stack).

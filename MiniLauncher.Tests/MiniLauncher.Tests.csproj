@@ -21,6 +21,7 @@
     <Compile Include="..\MiniLauncher\Services\DataWwwSweeper.cs" Link="DataWwwSweeper.cs" />
     <Compile Include="..\MiniLauncher\Services\EmergencyMode.cs" Link="EmergencyMode.cs" />
     <Compile Include="..\MiniLauncher\Services\SystemSnapshot.cs" Link="SystemSnapshot.cs" />
+    <Compile Include="..\MiniLauncher\Services\SosSequence.cs" Link="SosSequence.cs" />
   </ItemGroup>
 
   <ItemGroup>
