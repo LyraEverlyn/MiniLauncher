@@ -178,6 +178,27 @@ public sealed class LoadGuardTests : IDisposable
     }
 
     [Fact]
+    public void LayerSaysWhetherTheGameReallyUsesTheGuard()
+    {
+        var used = new Memory();
+        var unused = new Memory();
+        var context = Context();
+        using (var layer = new LoadGuardLayer(pid => pid == 7 ? used : unused, _ => LoadGuard.ModuleSha256, _evidence))
+        {
+            layer.Step(context, [7, 8]);
+            layer.Step(context, [7, 8]);
+            Assert.DoesNotContain(_log, l => l.Contains("is working"));
+            used.Write(used.Allocated[0], BitConverter.GetBytes(41));
+            layer.Step(context, [7, 8]);
+            layer.Step(context, [7, 8]);
+            Assert.Single(_log, l => l.Contains("is working (pid 7)"));
+            layer.Step(context, [8]); // one ends by itself, the other with the session
+        }
+        Assert.Single(_log, l => l.StartsWith("Protection") && l.Contains("checked 41 texts (pid 7)"));
+        Assert.Single(_log, l => l.StartsWith("Warning") && l.Contains("(pid 8) but the game never"));
+    }
+
+    [Fact]
     public void LayerSaysSoOnceWhenItCannotProtect()
     {
         using var layer = new LoadGuardLayer(_ => new Memory(), _ => "other", _evidence);

@@ -23,6 +23,7 @@ namespace MiniLauncher.Services
         private readonly string _evidence = evidenceFolder ?? AppPaths.InData("evidence");
         private readonly CancellationTokenSource _stop = new();
         private readonly Dictionary<uint, Watched> _processes = [];
+        private SessionContext? _context;
         private bool _installedOnce;
         private int _refused;
 
@@ -31,6 +32,7 @@ namespace MiniLauncher.Services
             public IGameMemory Memory => memory;
             public LoadGuard? Guard;
             public bool GaveUp;
+            public int Checked;
         }
 
         public Task StartAsync(SessionContext context)
@@ -68,8 +70,10 @@ namespace MiniLauncher.Services
         /// <summary>One look at every game process: installs the guard where it can, and collects refusals.</summary>
         public void Step(SessionContext context, IReadOnlyCollection<uint> running)
         {
+            _context = context;
             foreach (uint gone in _processes.Keys.Except(running).ToList())
             {
+                LogTotal(context, gone, _processes[gone]);
                 _processes[gone].Memory.Dispose();
                 _processes.Remove(gone);
             }
@@ -107,7 +111,12 @@ namespace MiniLauncher.Services
         {
             try
             {
-                foreach (var refused in process.Guard!.TakeRefused()) Report(context, refused);
+                // Being in place does not prove that the game goes through the guard; a count above zero does.
+                int before = process.Checked;
+                process.Checked = process.Guard!.Checked;
+                if (before == 0 && process.Checked > 0)
+                    context.Log.Info($"Code guard is working (pid {pid}): it has started checking what the game reads");
+                foreach (var refused in process.Guard.TakeRefused()) Report(context, refused);
                 if (process.Guard.IsInPlace()) return;
                 process.GaveUp = true;
                 Fail(context, "the game undid the change");
@@ -118,6 +127,16 @@ namespace MiniLauncher.Services
                 process.GaveUp = true;
                 context.Log.Info($"Code guard stopped reading pid {pid}: {ex.Message}");
             }
+        }
+
+        // The count is from the last look, up to half a second before the process ended.
+        private static void LogTotal(SessionContext context, uint pid, Watched process)
+        {
+            if (process.Guard == null) return;
+            if (process.Checked == 0)
+                context.Log.Warn($"Code guard was in place (pid {pid}) but the game never sent it anything to check");
+            else
+                context.Log.Info($"Code guard checked {process.Checked} texts (pid {pid})");
         }
 
         private void Report(SessionContext context, RefusedCode refused)
@@ -149,7 +168,11 @@ namespace MiniLauncher.Services
         public void Dispose()
         {
             _stop.Cancel();
-            foreach (var process in _processes.Values) process.Memory.Dispose();
+            foreach (var (pid, process) in _processes)
+            {
+                LogTotal(_context!, pid, process);
+                process.Memory.Dispose();
+            }
             _processes.Clear();
         }
     }
