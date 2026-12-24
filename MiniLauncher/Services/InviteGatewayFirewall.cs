@@ -27,7 +27,9 @@ namespace MiniLauncher.Services
         private static readonly Guid LayerConnectV4 = new("c38d57d1-05a7-4c33-904f-7fbceee60e82");
         private static readonly Guid LayerConnectV6 = new("4a72393b-319f-44bc-84c3-ba54dcb3b6b4");
         private static readonly Guid ConditionAppId = new("d78e1e87-8644-4ea5-9437-d809ecefc971");
-        private static readonly Guid ConditionRemotePort = new("c35a604d-d22b-48b2-a1f5-3c2b5b8e6f5a");
+        // FWPM_CONDITION_IP_REMOTE_PORT. Verified against the real GUID in the Windows WFP DLLs
+        // (bfe.dll/fwpuclnt.dll/mpssvc.dll) — an earlier value was wrong and the filter silently failed to load.
+        private static readonly Guid ConditionRemotePort = new("c35a604d-d22b-4e1a-91b4-68f674ee674b");
 
         private readonly Guid _sublayer = Guid.NewGuid();
         private readonly List<IntPtr> _appIds = [];
