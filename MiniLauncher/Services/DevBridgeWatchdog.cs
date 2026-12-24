@@ -171,7 +171,9 @@ namespace MiniLauncher.Services
                 dwRemotePort = owner.dwRemotePort,
             };
             uint result = SetTcpEntry(ref row);
-            if (result != 0)
+            if (result == 0)
+                _log("dev-bridge connection cut (SetTcpEntry ok)");
+            else
                 _log($"(could not cut dev-bridge connection, error {result}" +
                      (result == ERROR_ACCESS_DENIED ? " — run the launcher as administrator to cut it" : "") + ")");
         }

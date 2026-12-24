@@ -17,19 +17,26 @@ namespace MiniWorldLauncher
         public MainWindow() { InitializeComponent(); this.Loaded += MainWindow_Loaded; }
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            // Snapshot any game ALREADY running BEFORE the awaits below. The warning must fire only for a game
+            // that was up when the launcher opened (= started outside the launcher). A game the player starts
+            // DURING the update / file-check awaits is this launcher's own and must not be flagged — doing the
+            // check only after the awaits false-warned on device (race between the slow file check and launch).
+            List<string> preExisting;
+            try { preExisting = GameGuard.RunningGameProcessNames(); }
+            catch { preExisting = []; }
+
             await AutoUpdaterService.CheckAndApplyUpdateAsync();
             await VerifyGameFilesAsync();
-            WarnIfGameRunningUnprotected();
+            WarnIfGameRunningUnprotected(preExisting);
         }
 
-        // If the game is already running when the launcher opens, it was started OUTSIDE the launcher and so has
-        // none of its protection (no guard, no firewall, no watchdogs). Warn so the player can close it and
-        // re-launch through the launcher.
-        private void WarnIfGameRunningUnprotected()
+        // If the game was already running when the launcher opened, it was started OUTSIDE the launcher and so
+        // has none of its protection (no guard, no firewall, no watchdogs). Warn so the player can close it and
+        // re-launch through the launcher. Only the pre-existing snapshot counts (see MainWindow_Loaded).
+        private void WarnIfGameRunningUnprotected(List<string> running)
         {
             try
             {
-                var running = GameGuard.RunningGameProcessNames();
                 if (running.Count == 0) return;
                 WriteGuardLog($"WARNING: game already running outside the launcher ({string.Join(", ", running)}) — unprotected");
                 MessageBox.Show(
