@@ -35,32 +35,37 @@ namespace MiniLauncher.Services
             _proxy = proxy;
             _log = log;
 
-            _item = new Forms.ToolStripMenuItem("Strict firewall (solo mode)");
+            _item = new Forms.ToolStripMenuItem("Tường lửa nghiêm ngặt (chơi một mình)");
             _item.Click += async (_, _) => await ToggleAsync();
-            _readBlockItem = new Forms.ToolStripMenuItem("Chặn game đọc file nhạy cảm (trình duyệt/Discord)");
+            _readBlockItem = new Forms.ToolStripMenuItem("Chặn đọc trình duyệt và Discord");
             _readBlockItem.Click += async (_, _) => await ToggleReadBlockAsync();
-            _inviteBlockItem = new Forms.ToolStripMenuItem("Chặn kênh lời mời/bạn bè (giảm rủi ro)");
+            _inviteBlockItem = new Forms.ToolStripMenuItem("Chặn lời mời");
             _inviteBlockItem.Click += (_, _) => ToggleInviteBlock();
-            _officialOnlyItem = new Forms.ToolStripMenuItem("Chỉ cho game vào máy chủ Mini World");
+            _officialOnlyItem = new Forms.ToolStripMenuItem("Chỉ máy chủ Mini World");
             _officialOnlyItem.Click += (_, _) => ToggleOfficialOnly();
             _allowLastItem = new Forms.ToolStripMenuItem { Visible = false };
             _allowLastItem.Click += (_, _) => AllowLastUnlisted();
             _friendListItem = new Forms.ToolStripMenuItem("    Vẫn hiện danh sách bạn bè");
             _friendListItem.Click += (_, _) => ToggleFriendList();
-            var emergency = new Forms.ToolStripMenuItem("🚨 Khẩn cấp — dừng & lưu dấu vết");
+            var emergency = new Forms.ToolStripMenuItem("Khẩn cấp: dừng game và lưu dấu vết") { Tag = TrayMenuRenderer.Danger };
             emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)", manual: true);
-            var menu = new Forms.ContextMenuStrip();
+            var menu = TrayMenuRenderer.CreateMenu();
+            menu.Items.Add(TrayMenuRenderer.Header("Mạng"));
             menu.Items.Add(_officialOnlyItem);
             menu.Items.Add(_allowLastItem);
             menu.Items.Add(_item);
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add(TrayMenuRenderer.Header("Máy tính của bạn"));
             menu.Items.Add(_readBlockItem);
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add(TrayMenuRenderer.Header("Bạn bè và lời mời"));
             menu.Items.Add(_inviteBlockItem);
             menu.Items.Add(_friendListItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
             using (var stream = System.Windows.Application.GetResourceStream(
-                       new Uri("pack://application:,,,/Assets/Icons/icon.ico")).Stream)
+                       new Uri("pack://application:,,,/MiniLauncher;component/Assets/Icons/icon.ico")).Stream)
                 _icon.Icon = new System.Drawing.Icon(stream);
             ShowState();
             ShowReadBlockState();
@@ -74,6 +79,8 @@ namespace MiniLauncher.Services
             if (_proxy != null)
                 _proxy.OnUnlisted = host => _dispatcher.BeginInvoke(() => OnUnlisted(host));
         }
+
+        internal Forms.ContextMenuStrip Menu => _icon.ContextMenuStrip!;
 
         /// <summary>Shows a warning balloon. Call on the UI thread.</summary>
         public void Warn(string text) => Notify(text, Forms.ToolTipIcon.Warning);
@@ -127,7 +134,7 @@ namespace MiniLauncher.Services
                 {
                     TurnOff();
                     _log("Strict firewall off");
-                    Notify("Strict firewall is off. The game can connect anywhere.", Forms.ToolTipIcon.Info);
+                    Notify("Đã tắt tường lửa nghiêm ngặt.", Forms.ToolTipIcon.Info);
                     return;
                 }
 
@@ -143,7 +150,7 @@ namespace MiniLauncher.Services
                 _firewall = firewall;
                 if (_proxy != null) _proxy.StrictRanges = ranges;
                 _log($"Strict firewall on, {ranges.Count} ranges allowed");
-                Notify("Strict firewall is on. The game can only reach the official servers.", Forms.ToolTipIcon.Info);
+                Notify("Đã bật tường lửa nghiêm ngặt. Game chỉ vào được máy chủ chính thức.", Forms.ToolTipIcon.Info);
             }
             catch (OperationCanceledException)
             {
@@ -152,7 +159,7 @@ namespace MiniLauncher.Services
             catch (Exception ex)
             {
                 _log($"Strict firewall failed: {ex.Message}");
-                Notify($"Strict firewall could not start and is OFF: {ex.Message}", Forms.ToolTipIcon.Error);
+                Notify($"Không bật được tường lửa nghiêm ngặt, hiện đang TẮT: {ex.Message}", Forms.ToolTipIcon.Error);
             }
             finally
             {
@@ -206,7 +213,7 @@ namespace MiniLauncher.Services
         {
             if (_proxy == null)
             {
-                Notify("Cần bật 'Bộ lọc mạng' khi mở game thì mới chặn được kênh lời mời.", Forms.ToolTipIcon.Warning);
+                Notify("Cần bật 'Lọc mạng của game' trước khi vào game thì mới chặn được lời mời.", Forms.ToolTipIcon.Warning);
                 return;
             }
             _proxy.BlockInviteChannel = !_proxy.BlockInviteChannel;
@@ -240,7 +247,7 @@ namespace MiniLauncher.Services
             TurnOff();
             ShowState();
             _log("Strict firewall stopped unexpectedly");
-            Notify("Strict firewall stopped unexpectedly and is OFF.", Forms.ToolTipIcon.Warning);
+            Notify("Tường lửa nghiêm ngặt dừng đột ngột, hiện đang TẮT.", Forms.ToolTipIcon.Warning);
         }
 
         private void TurnOff()
@@ -254,7 +261,7 @@ namespace MiniLauncher.Services
         {
             _item.Enabled = true;
             _item.Checked = _firewall != null;
-            _icon.Text = _firewall != null ? $"{Title}: strict firewall ON" : $"{Title}: strict firewall off";
+            _icon.Text = _firewall != null ? $"{Title}: tường lửa nghiêm ngặt đang bật" : $"{Title}: đang canh game";
         }
 
         private void Notify(string text, Forms.ToolTipIcon icon)

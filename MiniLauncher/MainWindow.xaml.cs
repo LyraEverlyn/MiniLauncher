@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 
@@ -17,7 +16,8 @@ namespace MiniWorldLauncher
         public MainWindow()
         {
             InitializeComponent();
-            VersionLabel.Text = $"MiniLauncher v{AppInfo.Version}";
+            VersionLabel.Text = $"v{AppInfo.Version}";
+            LoadProtection();
             this.Loaded += MainWindow_Loaded;
         }
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -330,10 +330,6 @@ namespace MiniWorldLauncher
             catch { /* opening Explorer is best-effort */ }
         }
 
-        private void TopBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ChangedButton == MouseButton.Left) this.DragMove();
-        }
         private void Minimize_Click(object sender, RoutedEventArgs e) => this.WindowState = WindowState.Minimized;
         private void Close_Click(object sender, RoutedEventArgs e) => this.Close();
 
@@ -407,15 +403,17 @@ namespace MiniWorldLauncher
 
         private async void LaunchButton_Click(object sender, RoutedEventArgs e)
         {
-            string apiId = "410";
-            if (ApiIdComboBox.SelectedItem is ComboBoxItem selectedItem)
-                apiId = selectedItem.Content.ToString() ?? apiId;
+            string apiId = Api999.IsChecked == true ? "999" : "410";
 
             string deviceId = "WIN" + GenerateHex(16);
             string parentHwnd = "0";
 
+            _launching = true;
             LaunchButton.IsEnabled = false;
+            LaunchButton.Content = "Đang mở…";
             await LaunchGameAsync(deviceId, parentHwnd, apiId);
+            _launching = false;
+            LaunchButton.Content = "Vào game";
             LaunchButton.IsEnabled = true;
         }
 
@@ -423,20 +421,11 @@ namespace MiniWorldLauncher
 
         private static void WriteGuardLog(string message) => Diagnostics.Log(message);
 
-        private string? _origLaunchText;
-        /// <summary>Show a one-line status on the (disabled) Launch button during a slow step; null restores it.</summary>
+        /// <summary>Show what a slow launch step is doing on the home page; null brings the summary back.</summary>
         private void SetLaunchStatus(string? status)
         {
-            if (status != null)
-            {
-                _origLaunchText ??= LaunchButton.Content as string;
-                LaunchButton.Content = status;
-            }
-            else if (_origLaunchText != null)
-            {
-                LaunchButton.Content = _origLaunchText;
-                _origLaunchText = null;
-            }
+            _launchDetail = status;
+            RefreshProtection();
         }
 
         private string GenerateHex(int bytesCount)
@@ -569,7 +558,7 @@ namespace MiniWorldLauncher
                         // frozen message queue overflows and the process crashes with Win32 1816 "Not enough
                         // quota" (seen on device). The Launch button is already disabled for the whole launch.
                         WriteGuardLog("Low-integrity: labelling game folders (one-time, this can take a few minutes)…");
-                        SetLaunchStatus("Đang khoá thư mục game (lần đầu, có thể mất vài phút)…");
+                        SetLaunchStatus("Khóa thư mục game, lần đầu mất vài phút");
                         var labelled = await Task.Run(() => GameFolderIntegrity.LabelLow(toLabel, WriteGuardLog));
                         SetLaunchStatus(null);
                         WriteGuardLog($"Low-integrity: labelled {labelled.Count} game folder(s) so the Low game can still write");
@@ -657,6 +646,7 @@ namespace MiniWorldLauncher
             }
             catch (Exception ex)
             {
+                SetLaunchStatus(null);
                 this.Show();
                 MessageBox.Show($"An error occurred while launching the game:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
