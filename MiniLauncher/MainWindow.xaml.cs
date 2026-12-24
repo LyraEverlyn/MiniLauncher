@@ -534,6 +534,7 @@ namespace MiniWorldLauncher
                         // Apply the saved invite-channel choice BEFORE the game starts, so if it is on the push
                         // channel is refused from the first connection (the tray can only toggle it afterwards).
                         proxy.BlockInviteChannel = LockdownSettings.InviteBlockOn;
+                        proxy.AllowFriendList = LockdownSettings.FriendListOn;
                         proxy.OfficialOnly = LockdownSettings.OfficialOnlyOn;
                         WriteGuardLog($"Official servers only: {(proxy.OfficialOnly ? "ON" : "OFF")}");
                         if (proxy.BlockInviteChannel)

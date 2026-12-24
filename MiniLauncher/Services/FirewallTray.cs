@@ -23,6 +23,7 @@ namespace MiniLauncher.Services
         private readonly Forms.ToolStripMenuItem _inviteBlockItem;
         private readonly Forms.ToolStripMenuItem _officialOnlyItem;
         private readonly Forms.ToolStripMenuItem _allowLastItem;
+        private readonly Forms.ToolStripMenuItem _friendListItem;
         private readonly Forms.NotifyIcon _icon;
         private string? _lastUnlisted;
         private StrictFirewall? _firewall;
@@ -44,6 +45,8 @@ namespace MiniLauncher.Services
             _officialOnlyItem.Click += (_, _) => ToggleOfficialOnly();
             _allowLastItem = new Forms.ToolStripMenuItem { Visible = false };
             _allowLastItem.Click += (_, _) => AllowLastUnlisted();
+            _friendListItem = new Forms.ToolStripMenuItem("    Vẫn hiện danh sách bạn bè");
+            _friendListItem.Click += (_, _) => ToggleFriendList();
             var emergency = new Forms.ToolStripMenuItem("🚨 Khẩn cấp — dừng & lưu dấu vết");
             emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)", manual: true);
             var menu = new Forms.ContextMenuStrip();
@@ -52,6 +55,7 @@ namespace MiniLauncher.Services
             menu.Items.Add(_item);
             menu.Items.Add(_readBlockItem);
             menu.Items.Add(_inviteBlockItem);
+            menu.Items.Add(_friendListItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
@@ -63,6 +67,8 @@ namespace MiniLauncher.Services
             // The invite-channel block only works through the proxy, so it is only usable when the filter is on.
             _inviteBlockItem.Enabled = _proxy != null;
             _inviteBlockItem.Checked = _proxy?.BlockInviteChannel ?? false;
+            _friendListItem.Enabled = _inviteBlockItem.Checked; // only matters while the channel is refused
+            _friendListItem.Checked = _proxy?.AllowFriendList ?? false;
             _officialOnlyItem.Enabled = _proxy != null;
             _officialOnlyItem.Checked = _proxy?.OfficialOnly ?? false;
             if (_proxy != null)
@@ -71,6 +77,15 @@ namespace MiniLauncher.Services
 
         /// <summary>Shows a warning balloon. Call on the UI thread.</summary>
         public void Warn(string text) => Notify(text, Forms.ToolTipIcon.Warning);
+
+        private void ToggleFriendList()
+        {
+            if (_proxy == null) return;
+            _proxy.AllowFriendList = !_proxy.AllowFriendList;
+            LockdownSettings.FriendListOn = _proxy.AllowFriendList; // remember for next launch
+            _friendListItem.Checked = _proxy.AllowFriendList;
+            _log($"Friend list while invites are refused: {(_proxy.AllowFriendList ? "ON" : "OFF")}");
+        }
 
         private void ToggleOfficialOnly()
         {
@@ -197,6 +212,7 @@ namespace MiniLauncher.Services
             _proxy.BlockInviteChannel = !_proxy.BlockInviteChannel;
             LockdownSettings.InviteBlockOn = _proxy.BlockInviteChannel; // remember for next launch
             _inviteBlockItem.Checked = _proxy.BlockInviteChannel;
+            _friendListItem.Enabled = _proxy.BlockInviteChannel;
             if (_proxy.BlockInviteChannel)
             {
                 _log("Invite channel block ON (team-invite/friend push refused)");

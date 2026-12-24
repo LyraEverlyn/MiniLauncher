@@ -39,6 +39,15 @@ namespace MiniLauncher.Services
         }
 
         /// <summary>
+        /// Whether the friend list still loads while the invite channel is refused. On unless turned off.
+        /// </summary>
+        public static bool FriendListOn
+        {
+            get => !Get("friend_list.off");
+            set => Set("friend_list.off", !value);
+        }
+
+        /// <summary>
         /// Whether the game may reach only the official servers. On unless the player turned it off, so the marker
         /// file records "off".
         /// </summary>

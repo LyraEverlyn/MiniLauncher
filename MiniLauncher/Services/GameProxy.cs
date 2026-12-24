@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 
@@ -60,6 +61,12 @@ namespace MiniLauncher.Services
         // (<see cref="InviteGatewayFirewall"/>) blocks those ports as a backup. DEFAULT OFF.
         public bool BlockInviteChannel { get; set; }
 
+        /// <summary>
+        /// While the invite channel is refused, still answer the one call that loads the friend list. Friend
+        /// details and status, which the game may run as code, arrive over the push channel and stay refused.
+        /// </summary>
+        public bool AllowFriendList { get; set; }
+
         // Kept as a secondary signal (belt-and-suspenders with the path match). The raw gateway ports the game
         // dials directly are blocked at the WFP layer, not here, since the proxy never sees those sockets.
         public static readonly int[] InvitePorts = { 19601 };
@@ -68,7 +75,8 @@ namespace MiniLauncher.Services
         // The push-channel allocation/RPC endpoints all sit under this path; matching it catches the channel
         // whatever host or port the server hands out.
         public static bool IsInvitePath(string? path) =>
-            !string.IsNullOrEmpty(path) && path.Contains("/minilb/", StringComparison.OrdinalIgnoreCase);
+            !string.IsNullOrEmpty(path) && (path.Contains("/minilb/", StringComparison.OrdinalIgnoreCase)
+                || path.Contains("/minigate/gate", StringComparison.OrdinalIgnoreCase)); // the push socket itself
 
         private static readonly HostFilter OfficialFilter = HostFilter.OfficialOnly();
 
@@ -354,6 +362,12 @@ namespace MiniLauncher.Services
             }
             if (BlockInviteChannel && (IsInvitePath(path) || InvitePorts.Contains(port)))
             {
+                if (AllowFriendList && uri != null && target.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    && ChatpushRpc.Read(uri) is { } call)
+                {
+                    await AnswerFriendCallAsync(client, uri, call);
+                    return;
+                }
                 RecordInviteBlock(host, port, IsInvitePath(path) ? path : null);
                 await WriteAsync(client, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
                 return;
@@ -381,6 +395,48 @@ namespace MiniLauncher.Services
                 await PumpAsync(client, up);
             }
             finally { Release(upstream); }
+        }
+
+        // Fetches the friend list itself and passes on a cleaned copy. Every other friend call gets a "failed" answer
+        // in the game's own format, because a bare 403 stops the game's friend-list code half way.
+        private async Task AnswerFriendCallAsync(NetworkStream client, Uri url, ChatpushRpc call)
+        {
+            string answer = call.FailureAnswer();
+            if (!call.IsFriendList)
+                RecordInviteBlock(url.Host, url.Port, $"{url.AbsolutePath} {call.Method}");
+            else if (!Refuses(url.Host, $"http://{url.Host}:{url.Port}{url.AbsolutePath}"))
+            {
+                string? list = null;
+                try { list = call.CleanFriendList(await FetchAsync(url)); }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+                {
+                    _log($"FRIEND LIST could not be fetched: {ex.Message}");
+                }
+                if (list != null) answer = list;
+                _log(list != null ? "FRIEND LIST passed to the game (status and invites still refused)"
+                                  : "FRIEND LIST not passed: no readable answer");
+            }
+            await WriteAsync(client, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n" +
+                $"Content-Length: {answer.Length}\r\nConnection: close\r\n\r\n{answer}");
+        }
+
+        private async Task<string> FetchAsync(Uri url)
+        {
+            // UseProxy = false: the launcher's own http_proxy variable points back at this proxy.
+            using var handler = new SocketsHttpHandler
+            {
+                UseProxy = false,
+                AllowAutoRedirect = false,
+                ConnectCallback = async (context, _) =>
+                    (await ConnectUpstreamAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port))?.GetStream()
+                        ?? throw new IOException("the server could not be reached"),
+            };
+            using var http = new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromSeconds(15),
+                MaxResponseContentBufferSize = 4 * 1024 * 1024,
+            };
+            return await http.GetStringAsync(url, _cts.Token);
         }
 
         // Read up to the end of the HTTP header block (CRLFCRLF), returning the first line and the raw bytes.

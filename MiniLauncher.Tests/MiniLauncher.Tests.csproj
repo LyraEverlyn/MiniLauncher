@@ -11,6 +11,7 @@
     <Compile Include="..\MiniLauncher\Services\GameGuard.cs" Link="GameGuard.cs" />
     <Compile Include="..\MiniLauncher\Services\GameProxy.cs" Link="GameProxy.cs" />
     <Compile Include="..\MiniLauncher\Services\HostFilter.cs" Link="HostFilter.cs" />
+    <Compile Include="..\MiniLauncher\Services\ChatpushRpc.cs" Link="ChatpushRpc.cs" />
     <Compile Include="..\MiniLauncher\Services\TlsClientHello.cs" Link="TlsClientHello.cs" />
     <Compile Include="..\MiniLauncher\Services\PersistenceWatchdog.cs" Link="PersistenceWatchdog.cs" />
     <Compile Include="..\MiniLauncher\Services\SessionWatchdogs.cs" Link="SessionWatchdogs.cs" />
