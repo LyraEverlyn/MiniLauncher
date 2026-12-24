@@ -9,7 +9,7 @@ namespace MiniLauncher.Services
         public const string Executable = "MiniGameApp.exe";
 
         /// <summary>A command line with a fresh random device id and session id.</summary>
-        public static string NewArguments(string apiId) => Arguments("WIN" + RandomHex(16), RandomHex(16), apiId);
+        public static string NewArguments(string apiId) => Arguments(DeviceIdFormat.NewRandom(), RandomHex(16), apiId);
 
         internal static string Arguments(string deviceId, string sessionId, string apiId)
         {

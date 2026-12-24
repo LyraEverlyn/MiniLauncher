@@ -36,6 +36,8 @@ internal static class Program
         Click(window.ProtectionButton);
         Render("3-protection", window.Root, 960, 540);
 
+        Expect(window.DeviceIdText.Text.Length > 0, "the device ID line is filled in");
+
         Click(window.NetFilterCheckBox);
         Expect(!window.OfficialOnlyCheckBox.IsEnabled && !window.TelemetryBlockCheckBox.IsEnabled
             && !window.InviteBlockCheckBox.IsEnabled && !window.FriendListCheckBox.IsEnabled,

@@ -67,13 +67,15 @@ namespace MiniLauncher.Services
             var missing = new List<string>();
             var unexpected = new List<string>();
             int checkedCount = 0;
+            // Baselines made before the device ID could be changed list this file, so it is left out here too.
+            string[] mutable = [.. manifest.Mutable, Path.GetFileName(GameInstall.DeviceProfile)];
 
             var onDisk = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string full in Directory.EnumerateFiles(gameDir, "*", SearchOption.AllDirectories))
             {
                 string rel = Normalize(Path.GetRelativePath(gameDir, full));
                 onDisk.Add(rel);
-                if (IsMutable(rel, manifest.Mutable)) continue;
+                if (IsMutable(rel, mutable)) continue;
 
                 if (manifest.Files.TryGetValue(rel, out var entry))
                 {
@@ -95,7 +97,7 @@ namespace MiniLauncher.Services
             }
 
             foreach (string rel in manifest.Files.Keys)
-                if (!onDisk.Contains(rel)) missing.Add(rel);
+                if (!onDisk.Contains(rel) && !IsMutable(rel, mutable)) missing.Add(rel);
 
             return new ManifestReport(modified, missing, unexpected, checkedCount);
         }

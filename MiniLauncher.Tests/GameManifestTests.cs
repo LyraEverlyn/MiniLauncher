@@ -21,6 +21,24 @@ public sealed class GameManifestTests : IDisposable
     }
 
     [Fact]
+    public void ChangingOrRemovingTheDeviceIdFileIsNotReported()
+    {
+        Write("achive_profile", "one");
+        Write("libiworld.dll", "binary");
+        GameManifest.Generate(_game, _manifest);
+        var data = GameManifest.Load(_manifest)!;
+        Assert.True(data.Files.ContainsKey("achive_profile")); // as in a baseline from an earlier version
+
+        Write("achive_profile", "another");
+        Assert.True(GameManifest.Verify(_game, data).Clean);
+        File.Delete(Path.Combine(_game, "achive_profile"));
+        Assert.True(GameManifest.Verify(_game, data).Clean);
+
+        File.Delete(Path.Combine(_game, "libiworld.dll"));
+        Assert.Equal(["libiworld.dll"], GameManifest.Verify(_game, data).Missing);
+    }
+
+    [Fact]
     public void GenerateHashesImmutableFilesAndSkipsMutableOnes()
     {
         Write("libiworld.dll", "binary");

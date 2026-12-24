@@ -22,6 +22,9 @@ namespace MiniLauncher.Services
         public static string Dir => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "miniworldOverseasgame");
 
+        /// <summary>The file where the official launcher keeps a copy of the device ID.</summary>
+        public static string DeviceProfile => Path.Combine(Dir, "achive_profile");
+
         /// <summary>
         /// Every per-account player-data folder the game uses: %APPDATA%\miniworddata* (410, 999, 110, and ANY
         /// other id). Found by enumeration, not a fixed list, so a folder for an id we have not seen is watched

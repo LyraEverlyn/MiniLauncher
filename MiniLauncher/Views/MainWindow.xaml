@@ -164,6 +164,19 @@
                                   Tag="Game không đọc được dữ liệu Chrome, Edge, Brave, Discord."
                                   ToolTip="Nếu trình duyệt hoặc Discord bị lỗi, hãy tắt mục này."
                                   Click="ReadBlock_Click"/>
+                        <StackPanel Margin="0,10,0,12"
+                                    ToolTip="Mã này chỉ dùng khi mở game bằng launcher gốc. Mở bằng MiniLauncher thì mỗi lần game đã nhận một mã ngẫu nhiên mới.">
+                            <TextBlock Text="Device ID đã lưu" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="DeviceIdText" FontSize="12" LineHeight="17" Foreground="{StaticResource MutedTextBrush}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button x:Name="RefreshDeviceIdButton" Content="Đổi mã mới"
+                                        Style="{StaticResource SmallButton}" Click="RefreshDeviceId_Click"/>
+                                <Button x:Name="RestoreDeviceIdButton" Content="Mã trước"
+                                        Style="{StaticResource SmallButton}" Click="RestoreDeviceId_Click"/>
+                                <Button x:Name="ResetDeviceIdButton" Content="Mã gốc"
+                                        Style="{StaticResource SmallButton}" Click="ResetDeviceId_Click"/>
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
