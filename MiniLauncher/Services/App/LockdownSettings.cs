@@ -36,6 +36,16 @@ namespace MiniLauncher.Services
         }
 
         /// <summary>
+        /// Whether text from other players is stopped from running as code inside the game. Off unless turned on:
+        /// it changes the game's memory, which could get an account banned.
+        /// </summary>
+        public static bool LoadGuardOn
+        {
+            get => Get("load_guard.on");
+            set => Set("load_guard.on", value);
+        }
+
+        /// <summary>
         /// Whether the friend list still loads while the invite channel is refused. On unless turned off.
         /// </summary>
         public static bool FriendListOn

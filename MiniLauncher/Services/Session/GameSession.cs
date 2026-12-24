@@ -22,6 +22,7 @@ namespace MiniLauncher.Services
                 new NetworkLayer(),
                 new FolderIntegrityLayer(),
                 new GameLayer(emergency.Trigger),
+                new LoadGuardLayer(),
                 new SpawnWatchLayer(),
                 new WatchdogsLayer(),
                 tray,

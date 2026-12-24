@@ -11,6 +11,7 @@
     <!-- The app's logic, compiled in directly. Views are left out, so Models and Services cannot depend on WPF. -->
     <Compile Include="..\MiniLauncher\Models\**\*.cs" LinkBase="Models" />
     <Compile Include="..\MiniLauncher\Services\**\*.cs" LinkBase="Services" />
+    <EmbeddedResource Include="..\MiniLauncher\Assets\loadguard.bin" LogicalName="loadguard.bin" />
   </ItemGroup>
 
   <ItemGroup>

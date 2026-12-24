@@ -196,6 +196,12 @@
                                       Tag="Xem được bạn bè dù đang chặn lời mời."
                                       ToolTip="Chỉ có tác dụng khi đang bật Chặn lời mời."
                                       Click="Protection_Click"/>
+                            <CheckBox x:Name="LoadGuardCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      Content="Vá lỗ chạy mã (thử nghiệm)"
+                                      Tag="Sửa bộ nhớ game, có thể bị khoá acc."
+                                      ToolTip="Chữ do người chơi khác gửi chỉ được đọc như dữ liệu, không chạy như mã. Không sửa file game, tắt game là hết. Đổi mục này thì phải mở lại game. Thử bằng acc phụ trước."
+                                      Click="Protection_Click"/>
                         </StackPanel>
                     </Border>
                     <Border Margin="0,16,0,0" Padding="16,14" CornerRadius="8" Background="#4A1730">

@@ -19,6 +19,7 @@ namespace MiniLauncher.Views
             OfficialOnlyCheckBox.IsChecked = LockdownSettings.OfficialOnlyOn;
             InviteBlockCheckBox.IsChecked = LockdownSettings.InviteBlockOn;
             FriendListCheckBox.IsChecked = LockdownSettings.FriendListOn;
+            LoadGuardCheckBox.IsChecked = LockdownSettings.LoadGuardOn;
             ReadBlockCheckBox.IsChecked = SensitiveFolderGuard.HasBlocks();
             RefreshProtection();
         }
@@ -29,6 +30,7 @@ namespace MiniLauncher.Views
             if (sender == OfficialOnlyCheckBox) LockdownSettings.OfficialOnlyOn = OfficialOnlyCheckBox.IsChecked == true;
             else if (sender == InviteBlockCheckBox) LockdownSettings.InviteBlockOn = InviteBlockCheckBox.IsChecked == true;
             else if (sender == FriendListCheckBox) LockdownSettings.FriendListOn = FriendListCheckBox.IsChecked == true;
+            else if (sender == LoadGuardCheckBox) LockdownSettings.LoadGuardOn = LoadGuardCheckBox.IsChecked == true;
             RefreshProtection();
         }
 
