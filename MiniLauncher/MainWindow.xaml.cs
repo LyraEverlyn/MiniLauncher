@@ -493,10 +493,20 @@ namespace MiniWorldLauncher
                         proxy = new GameProxy(HostFilter.Default(), WriteGuardLog,
                             onBlocked: host =>
                             {
-                                // Save the requests leading up to the block BEFORE killing, so we can see what
-                                // delivered the payload (e.g. a /server/friend fetch right before a GitHub call).
+                                // Save the requests leading up to the block BEFORE anything else, so we can see
+                                // what delivered the payload (e.g. a /server/friend fetch right before a GitHub
+                                // call) — this happens whether or not we close the game.
                                 DumpBlockedRequestEvidence(host, proxy);
-                                guard?.KillAll($"game tried to reach a blocked host: {host}");
+                                // The DOWNLOAD is already refused by the proxy regardless. Closing the game on top
+                                // of that is the "Kill on attack" behaviour (its tooltip lists "reaching a blocked
+                                // host"); with that unticked the game is left open — the "rescue" mode that lets a
+                                // targeted account log in to change its password / remove a hostile friend while
+                                // the payload still cannot download.
+                                if (killSwitch)
+                                    guard?.KillAll($"game tried to reach a blocked host: {host}");
+                                else
+                                    WriteGuardLog($"Blocked host {host} — download refused; game left OPEN " +
+                                                  "('Kill on attack' is off, rescue mode)");
                             },
                             blockTelemetry: blockTelemetry);
                         // Apply the saved invite-channel choice BEFORE the game starts, so if it is on the push
