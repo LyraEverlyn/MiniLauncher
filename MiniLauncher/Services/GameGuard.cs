@@ -240,10 +240,11 @@ namespace MiniLauncher.Services
                 throw new Win32Exception();
         }
 
-        // A primary token for a plain, non-administrator user at medium integrity. This is the documented way an
-        // elevated process launches a child that is NOT elevated: SAFER's NORMALUSER level strips the admin group
-        // and lowers the integrity to medium. The caller closes the returned handle.
-        private static IntPtr CreateNormalUserToken()
+        // A primary token for a plain, non-administrator user. SAFER's NORMALUSER level makes the Administrators
+        // group deny-only and strips privileges, so the game cannot act as admin. SAFER does NOT reliably lower
+        // the integrity label, so we also set it to Medium explicitly — otherwise a child of the elevated
+        // launcher could still run at High integrity. The caller closes the returned handle.
+        private IntPtr CreateNormalUserToken()
         {
             if (!SaferCreateLevel(SAFER_SCOPEID_USER, SAFER_LEVELID_NORMALUSER, SAFER_LEVEL_OPEN,
                     out IntPtr level, IntPtr.Zero))
@@ -252,9 +253,40 @@ namespace MiniLauncher.Services
             {
                 if (!SaferComputeTokenFromLevel(level, IntPtr.Zero, out IntPtr token, 0, IntPtr.Zero))
                     throw new Win32Exception();
+                SetMediumIntegrity(token);
                 return token;
             }
             finally { SaferCloseLevel(level); }
+        }
+
+        // Force the token's integrity level down to Medium (the level a normal user process runs at). Best-effort:
+        // if it fails the game still launches without admin (admin group is deny-only), just possibly at a higher
+        // integrity than ideal, so we log rather than abort.
+        private void SetMediumIntegrity(IntPtr token)
+        {
+            // SID S-1-16-8192 (Medium Mandatory Level): revision 1, 1 sub-authority, authority 16, RID 0x2000.
+            byte[] sid = [1, 1, 0, 0, 0, 0, 0, 16, 0x00, 0x20, 0x00, 0x00];
+            IntPtr pSid = Marshal.AllocHGlobal(sid.Length);
+            IntPtr pLabel = IntPtr.Zero;
+            try
+            {
+                Marshal.Copy(sid, 0, pSid, sid.Length);
+                var label = new TOKEN_MANDATORY_LABEL
+                {
+                    Label = new SID_AND_ATTRIBUTES { Sid = pSid, Attributes = SE_GROUP_INTEGRITY },
+                };
+                int structSize = Marshal.SizeOf<TOKEN_MANDATORY_LABEL>();
+                pLabel = Marshal.AllocHGlobal(structSize);
+                Marshal.StructureToPtr(label, pLabel, false);
+                if (!SetTokenInformation(token, TokenIntegrityLevel, pLabel, (uint)(structSize + sid.Length)))
+                    _log($"could not lower game token integrity to Medium (continuing): {new Win32Exception().Message}");
+            }
+            catch (Exception ex) { _log($"could not lower game token integrity (continuing): {ex.Message}"); }
+            finally
+            {
+                if (pLabel != IntPtr.Zero) Marshal.FreeHGlobal(pLabel);
+                Marshal.FreeHGlobal(pSid);
+            }
         }
 
         private void Watch()
@@ -560,6 +592,19 @@ namespace MiniLauncher.Services
         [DllImport("advapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SaferCloseLevel(IntPtr levelHandle);
+
+        private const int TokenIntegrityLevel = 25;
+        private const uint SE_GROUP_INTEGRITY = 0x00000020;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SID_AND_ATTRIBUTES { public IntPtr Sid; public uint Attributes; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct TOKEN_MANDATORY_LABEL { public SID_AND_ATTRIBUTES Label; }
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetTokenInformation(IntPtr token, int infoClass, IntPtr info, uint length);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern SafeProcessHandle OpenProcess(uint access,
