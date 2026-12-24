@@ -28,6 +28,8 @@ namespace MiniWorldLauncher
         public LogWindow()
         {
             InitializeComponent();
+            // Show the real running build in the title bar (the installed-apps list can't tell you the build).
+            this.Title = $"MiniLauncher v{MiniLauncher.Services.AppInfo.Version} — Nhật ký bảo vệ";
 
             // Show the tail that already exists, then follow new lines from the end of the file.
             LoadExistingTail();

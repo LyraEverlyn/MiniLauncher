@@ -14,7 +14,12 @@ namespace MiniWorldLauncher
 {
     public partial class MainWindow : Window
     {
-        public MainWindow() { InitializeComponent(); this.Loaded += MainWindow_Loaded; }
+        public MainWindow()
+        {
+            InitializeComponent();
+            VersionLabel.Text = $"MiniLauncher v{AppInfo.Version}";
+            this.Loaded += MainWindow_Loaded;
+        }
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             // Snapshot any game ALREADY running BEFORE the awaits below. The warning must fire only for a game
@@ -461,6 +466,10 @@ namespace MiniWorldLauncher
                 bool netFilter = NetFilterCheckBox.IsChecked == true;
                 bool killSwitch = KillSwitchCheckBox.IsChecked == true;
                 bool blockTelemetry = TelemetryBlockCheckBox.IsChecked == true;
+                // Record the real running build + settings at each launch, so guard.log always shows which
+                // version is in use (the Windows installed-apps list is stuck at the installer's 1.1.0).
+                WriteGuardLog($"=== MiniLauncher v{AppInfo.Version} launch — strict={strict}, netFilter={netFilter}, " +
+                              $"killSwitch={killSwitch}, telemetry={blockTelemetry} ===");
 
                 GameProxy? proxy = null;
                 FileDropWatchdog? dropWatchdog = null;
