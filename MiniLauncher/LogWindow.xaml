@@ -53,11 +53,9 @@
 
             <CheckBox x:Name="TopMostCheck"
                       DockPanel.Dock="Right"
+                      Style="{StaticResource TickBox}"
                       Content="Luôn trên cùng"
-                      Foreground="White"
-                      FontSize="13"
                       VerticalAlignment="Center"
-                      VerticalContentAlignment="Center"
                       Checked="TopMost_Checked"
                       Unchecked="TopMost_Unchecked"/>
         </DockPanel>

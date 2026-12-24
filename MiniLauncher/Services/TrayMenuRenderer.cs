@@ -18,13 +18,13 @@ namespace MiniLauncher.Services
         private static readonly Color RedHover = Color.FromArgb(0xBD, 0x2B, 0x49);
         private static readonly Color Dimmed = Color.FromArgb(0x9A, 0x8C, 0xBD);
 
+        // Padding is left alone: the menu keeps the room for its check marks there.
         public static Forms.ContextMenuStrip CreateMenu() => new()
         {
             Renderer = new TrayMenuRenderer(),
             BackColor = Panel,
             ForeColor = Color.White,
             Font = new Font("Segoe UI", 9.75f),
-            Padding = new Forms.Padding(4, 6, 4, 6),
         };
 
         /// <summary>A group title; it cannot be clicked.</summary>
