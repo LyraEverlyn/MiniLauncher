@@ -27,6 +27,7 @@ namespace MiniLauncher.Tests
             Assert.True(GameProxy.IsInvitePath("/MiniLB/rpc"));        // case-insensitive
             Assert.True(GameProxy.IsInvitePath("/v2/minilb/alloc"));   // not anchored at the root
             Assert.False(GameProxy.IsInvitePath("/minilobby/alloc"));  // different endpoint
+            Assert.True(GameProxy.IsInvitePath("/minigate/gate/"));    // the push WebSocket
             Assert.False(GameProxy.IsInvitePath("/login"));
             Assert.False(GameProxy.IsInvitePath(""));
             Assert.False(GameProxy.IsInvitePath(null));

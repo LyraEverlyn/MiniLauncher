@@ -21,7 +21,11 @@ namespace MiniLauncher.Services
         private readonly Forms.ToolStripMenuItem _item;
         private readonly Forms.ToolStripMenuItem _readBlockItem;
         private readonly Forms.ToolStripMenuItem _inviteBlockItem;
+        private readonly Forms.ToolStripMenuItem _officialOnlyItem;
+        private readonly Forms.ToolStripMenuItem _allowLastItem;
+        private readonly Forms.ToolStripMenuItem _friendListItem;
         private readonly Forms.NotifyIcon _icon;
+        private string? _lastUnlisted;
         private StrictFirewall? _firewall;
         private bool _disposed;
 
@@ -37,12 +41,21 @@ namespace MiniLauncher.Services
             _readBlockItem.Click += async (_, _) => await ToggleReadBlockAsync();
             _inviteBlockItem = new Forms.ToolStripMenuItem("Chặn kênh lời mời/bạn bè (giảm rủi ro)");
             _inviteBlockItem.Click += (_, _) => ToggleInviteBlock();
+            _officialOnlyItem = new Forms.ToolStripMenuItem("Chỉ cho game vào máy chủ Mini World");
+            _officialOnlyItem.Click += (_, _) => ToggleOfficialOnly();
+            _allowLastItem = new Forms.ToolStripMenuItem { Visible = false };
+            _allowLastItem.Click += (_, _) => AllowLastUnlisted();
+            _friendListItem = new Forms.ToolStripMenuItem("    Vẫn hiện danh sách bạn bè");
+            _friendListItem.Click += (_, _) => ToggleFriendList();
             var emergency = new Forms.ToolStripMenuItem("🚨 Khẩn cấp — dừng & lưu dấu vết");
             emergency.Click += (_, _) => EmergencyController.Fire("người dùng bấm Khẩn cấp (tray)", manual: true);
             var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add(_officialOnlyItem);
+            menu.Items.Add(_allowLastItem);
             menu.Items.Add(_item);
             menu.Items.Add(_readBlockItem);
             menu.Items.Add(_inviteBlockItem);
+            menu.Items.Add(_friendListItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
@@ -54,6 +67,55 @@ namespace MiniLauncher.Services
             // The invite-channel block only works through the proxy, so it is only usable when the filter is on.
             _inviteBlockItem.Enabled = _proxy != null;
             _inviteBlockItem.Checked = _proxy?.BlockInviteChannel ?? false;
+            _friendListItem.Enabled = _inviteBlockItem.Checked; // only matters while the channel is refused
+            _friendListItem.Checked = _proxy?.AllowFriendList ?? false;
+            _officialOnlyItem.Enabled = _proxy != null;
+            _officialOnlyItem.Checked = _proxy?.OfficialOnly ?? false;
+            if (_proxy != null)
+                _proxy.OnUnlisted = host => _dispatcher.BeginInvoke(() => OnUnlisted(host));
+        }
+
+        /// <summary>Shows a warning balloon. Call on the UI thread.</summary>
+        public void Warn(string text) => Notify(text, Forms.ToolTipIcon.Warning);
+
+        private void ToggleFriendList()
+        {
+            if (_proxy == null) return;
+            _proxy.AllowFriendList = !_proxy.AllowFriendList;
+            LockdownSettings.FriendListOn = _proxy.AllowFriendList; // remember for next launch
+            _friendListItem.Checked = _proxy.AllowFriendList;
+            _log($"Friend list while invites are refused: {(_proxy.AllowFriendList ? "ON" : "OFF")}");
+        }
+
+        private void ToggleOfficialOnly()
+        {
+            if (_proxy == null) return;
+            _proxy.OfficialOnly = !_proxy.OfficialOnly;
+            LockdownSettings.OfficialOnlyOn = _proxy.OfficialOnly; // remember for next launch
+            _officialOnlyItem.Checked = _proxy.OfficialOnly;
+            if (!_proxy.OfficialOnly) _allowLastItem.Visible = false;
+            _log($"Official servers only: {(_proxy.OfficialOnly ? "ON" : "OFF")}");
+            Notify(_proxy.OfficialOnly
+                ? "Game chỉ vào được máy chủ Mini World. Địa chỉ khác bị từ chối."
+                : "Đã tắt. Game vào được mọi địa chỉ, trừ các trang chứa mã độc đã biết.", Forms.ToolTipIcon.Info);
+        }
+
+        private void OnUnlisted(string host)
+        {
+            if (_disposed || _proxy is not { OfficialOnly: true }) return;
+            _lastUnlisted = host;
+            _allowLastItem.Text = $"Cho phép {host} trong lần chơi này";
+            _allowLastItem.Visible = true;
+            Notify($"Đã từ chối địa chỉ lạ: {host}. Nếu phòng bạn tin tưởng không vào được, bấm chuột phải vào " +
+                   "biểu tượng này để cho phép. Nếu không chắc, cứ để chặn.", Forms.ToolTipIcon.Warning);
+        }
+
+        private void AllowLastUnlisted()
+        {
+            if (_proxy == null || _lastUnlisted == null) return;
+            _proxy.AllowForSession(_lastUnlisted);
+            _allowLastItem.Visible = false;
+            _log($"Allowed for this session by the player: {_lastUnlisted}");
         }
 
         private async Task ToggleAsync()
@@ -150,6 +212,7 @@ namespace MiniLauncher.Services
             _proxy.BlockInviteChannel = !_proxy.BlockInviteChannel;
             LockdownSettings.InviteBlockOn = _proxy.BlockInviteChannel; // remember for next launch
             _inviteBlockItem.Checked = _proxy.BlockInviteChannel;
+            _friendListItem.Enabled = _proxy.BlockInviteChannel;
             if (_proxy.BlockInviteChannel)
             {
                 _log("Invite channel block ON (team-invite/friend push refused)");
