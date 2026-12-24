@@ -23,7 +23,6 @@ internal static class Program
     private static int Main(string[] args)
     {
         _out = Directory.CreateDirectory(args.Length > 0 ? args[0] : "ui-snapshots").FullName;
-        Application.ResourceAssembly = typeof(App).Assembly;
         new App().InitializeComponent();
 
         var window = new MainWindow();

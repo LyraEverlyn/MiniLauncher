@@ -65,7 +65,7 @@ namespace MiniLauncher.Services
             menu.Items.Add(emergency);
             _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
             using (var stream = System.Windows.Application.GetResourceStream(
-                       new Uri("pack://application:,,,/Assets/Icons/icon.ico")).Stream)
+                       new Uri("pack://application:,,,/MiniLauncher;component/Assets/Icons/icon.ico")).Stream)
                 _icon.Icon = new System.Drawing.Icon(stream);
             ShowState();
             ShowReadBlockState();
