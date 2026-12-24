@@ -13,6 +13,7 @@
     <SolidColorBrush x:Key="DangerBrush" Color="#A3203C"/>
     <SolidColorBrush x:Key="SafeBrush" Color="#8CE99A"/>
     <SolidColorBrush x:Key="WarnBrush" Color="#FFB86B"/>
+    <SolidColorBrush x:Key="AttackBrush" Color="#FF5C7A"/>
 
     <Style x:Key="FocusRing">
         <Setter Property="Control.Template">
@@ -131,6 +132,35 @@
         </Setter>
     </Style>
 
+    <!-- A page of the log window. -->
+    <Style x:Key="TabButton" TargetType="RadioButton">
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Margin" Value="0,0,8,0"/>
+        <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Back" Background="{StaticResource PanelBrush}" CornerRadius="16" Padding="14,0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Back" Property="Background" Value="{StaticResource PanelHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Back" Property="Background" Value="{StaticResource SelectedBrush}"/>
+                            <Setter Property="Foreground" Value="White"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- One protection: Content is its name, Tag the line under it. The whole row is the click target. A switch
          that is disabled (its parent switch is off) is drawn off, because it has no effect then. -->
     <Style x:Key="SwitchRow" TargetType="CheckBox">
@@ -192,35 +222,6 @@
         <Setter Property="LineHeight" Value="20"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
-    </Style>
-
-    <Style x:Key="TickBox" TargetType="CheckBox">
-        <Setter Property="Foreground" Value="White"/>
-        <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="CheckBox">
-                    <StackPanel Orientation="Horizontal" Background="Transparent">
-                        <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1.5"
-                                BorderBrush="{StaticResource MutedTextBrush}" Background="{StaticResource PanelBrush}">
-                            <Path x:Name="Tick" Data="M3,7.5 L6,10.5 L12,4" Stroke="{StaticResource PanelBrush}"
-                                  StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round" Visibility="Collapsed"/>
-                        </Border>
-                        <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBrush}"/>
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
     </Style>
 
     <Style x:Key="ToolButton" TargetType="Button">

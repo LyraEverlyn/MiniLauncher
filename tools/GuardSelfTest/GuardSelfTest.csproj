@@ -15,6 +15,9 @@
     <Compile Include="..\..\MiniLauncher\Services\Processes\NormalUserToken.cs" Link="NormalUserToken.cs" />
     <Compile Include="..\..\MiniLauncher\Services\Processes\ProcessImage.cs" Link="ProcessImage.cs" />
     <Compile Include="..\..\MiniLauncher\Services\App\GameInstall.cs" Link="GameInstall.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\Logging\LogSink.cs" Link="LogSink.cs" />
+    <Compile Include="..\..\MiniLauncher\Models\Logging\LogKind.cs" Link="LogKind.cs" />
+    <Compile Include="..\..\MiniLauncher\GlobalUsings.cs" Link="GlobalUsings.cs" />
   </ItemGroup>
 
 </Project>

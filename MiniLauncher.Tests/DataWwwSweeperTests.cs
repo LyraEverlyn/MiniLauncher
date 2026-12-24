@@ -27,7 +27,7 @@ public sealed class DataWwwSweeperTests : IDisposable
     }
 
     private List<string> Sweep() =>
-        DataWwwSweeper.Sweep(new[] { _root }, Quarantine, _ => { });
+        DataWwwSweeper.Sweep(new[] { _root }, Quarantine, (_, _) => { });
 
     [Fact]
     public void LeavesTheLegitConnCacheAlone()

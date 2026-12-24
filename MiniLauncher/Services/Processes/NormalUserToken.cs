@@ -10,7 +10,7 @@ namespace MiniLauncher.Services
         // group deny-only and strips privileges, so the game cannot act as admin. SAFER does NOT reliably lower
         // the integrity label, so we also set it to Medium explicitly — otherwise a child of the elevated
         // launcher could still run at High integrity. The caller closes the returned handle.
-        public static IntPtr Create(bool low, Action<string> log)
+        public static IntPtr Create(bool low, LogSink log)
         {
             if (!SaferCreateLevel(SAFER_SCOPEID_USER, SAFER_LEVELID_NORMALUSER, SAFER_LEVEL_OPEN,
                     out IntPtr level, IntPtr.Zero))
@@ -29,7 +29,7 @@ namespace MiniLauncher.Services
         // strongest: a Low process cannot write outside Low-labelled folders. Best-effort: if it fails the game
         // still launches without admin (admin group is deny-only), just at a higher integrity than ideal, so we
         // log rather than abort.
-        private static void SetIntegrity(IntPtr token, bool low, Action<string> log)
+        private static void SetIntegrity(IntPtr token, bool low, LogSink log)
         {
             // Mandatory Level SID S-1-16-RID: revision 1, 1 sub-authority, authority 16, RID 0x1000 (Low) or
             // 0x2000 (Medium).
@@ -48,9 +48,9 @@ namespace MiniLauncher.Services
                 pLabel = Marshal.AllocHGlobal(structSize);
                 Marshal.StructureToPtr(label, pLabel, false);
                 if (!SetTokenInformation(token, TokenIntegrityLevel, pLabel, (uint)(structSize + sid.Length)))
-                    log($"could not lower game token integrity to {(low ? "Low" : "Medium")} (continuing): {new Win32Exception().Message}");
+                    log.Warn($"could not lower game token integrity to {(low ? "Low" : "Medium")} (continuing): {new Win32Exception().Message}");
             }
-            catch (Exception ex) { log($"could not lower game token integrity (continuing): {ex.Message}"); }
+            catch (Exception ex) { log.Warn($"could not lower game token integrity (continuing): {ex.Message}"); }
             finally
             {
                 if (pLabel != IntPtr.Zero) Marshal.FreeHGlobal(pLabel);

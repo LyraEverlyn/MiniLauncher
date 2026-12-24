@@ -58,7 +58,7 @@ public sealed class WindowsNetworkTests : IDisposable
     {
         if (!_canRun) return;
         Assert.True(Reaches(Game, _listener));
-        using (var firewall = InviteGatewayFirewall.TryStart([Game], [PortOf(_listener)], _output.WriteLine))
+        using (var firewall = InviteGatewayFirewall.TryStart([Game], [PortOf(_listener)], (_, m) => _output.WriteLine(m)))
         {
             Assert.NotNull(firewall);
             Assert.False(Reaches(Game, _listener));

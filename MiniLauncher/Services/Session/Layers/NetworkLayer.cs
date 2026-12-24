@@ -34,10 +34,10 @@ namespace MiniLauncher.Services
             proxy.BlockInviteChannel = LockdownSettings.InviteBlockOn;
             proxy.AllowFriendList = LockdownSettings.FriendListOn;
             proxy.OfficialOnly = LockdownSettings.OfficialOnlyOn;
-            log($"Official servers only: {(proxy.OfficialOnly ? "ON" : "OFF")}");
+            log.Network($"Official servers only: {(proxy.OfficialOnly ? "ON" : "OFF")}");
             if (proxy.BlockInviteChannel)
             {
-                log("Invite channel block ON (saved setting) — team-invite/friend push refused");
+                log.Network("Invite channel block ON (saved setting) — team-invite/friend push refused");
                 // Backup to the proxy's /minilb/ path block: the game fetches the gateway over HTTP (proxy can
                 // refuse) then opens a RAW socket to it (proxy can't see). Block those gateway ports at the WFP
                 // layer for the game's exes. Independent of strict mode; a failure here never blocks launch. The
@@ -48,7 +48,7 @@ namespace MiniLauncher.Services
 
             string address = $"http://127.0.0.1:{proxy.Port}";
             foreach (string name in ProxyVariables) Environment.SetEnvironmentVariable(name, address);
-            log($"Network filter on, proxy {address}");
+            log.Network($"Network filter on, proxy {address}");
             return Task.CompletedTask;
         }
 

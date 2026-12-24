@@ -190,7 +190,7 @@ public sealed class OfficialOnlyTests
     }
 
     private static GameProxy NewProxy(Action<string>? onBlocked = null) =>
-        new(HostFilter.Default(), _ => { }, onBlocked) { OfficialOnly = true };
+        new(HostFilter.Default(), (_, _) => { }, onBlocked) { OfficialOnly = true };
 
     // Accepts connections and reports the first bytes that arrive.
     private static TcpListener StartUpstream(out int port, out Task<byte[]> received)

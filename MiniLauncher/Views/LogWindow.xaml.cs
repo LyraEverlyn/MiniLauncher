@@ -1,158 +1,129 @@
-using System;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using MiniLauncher.Services;
 
 namespace MiniLauncher.Views
 {
     /// <summary>
-    /// A live view of the guard log. It tails the log file on disk so it shows every line the launcher
-    /// writes while the game runs (blocked programs, kill reasons, blocked hosts) in real time, and keeps
-    /// working no matter which part of the launcher wrote the line. Open it from the launcher's "Nhật ký"
-    /// button, or it opens by itself when a game is launched.
+    /// A live view of the log, one page per subject. It opens on the alerts, so an ordinary session shows nothing to
+    /// worry about. Opened from the launcher's or the tray's "Nhật ký"; it never opens by itself.
     /// </summary>
     public partial class LogWindow : Window
     {
-        public static readonly string LogPath = Diagnostics.GuardLogPath;
-
-        private const int MaxShownChars = 400_000; // keep the view from growing without bound
-
+        private readonly LogFiles _files;
+        private readonly ObservableCollection<LogEntry> _shown = [];
         private readonly DispatcherTimer _timer;
-        private long _offset;
-        private bool _follow = true; // keep pinned to the newest line unless the user scrolls up
+        private IReadOnlyList<LogEntry> _entries = [];
+        private string? _fingerprint;
+        private LogPage _page = LogPage.Alerts;
 
-        public LogWindow()
+        public LogWindow(LogFiles files)
         {
+            _files = files;
             InitializeComponent();
             // Show the real running build in the title bar (the installed-apps list can't tell you the build).
-            this.Title = $"MiniLauncher v{AppInfo.Version} — Nhật ký bảo vệ";
+            Title = $"MiniLauncher v{AppInfo.Version} — Nhật ký";
+            Lines.ItemsSource = _shown;
+            Lines.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, _) => CopySelected()));
 
-            // Show the tail that already exists, then follow new lines from the end of the file.
-            LoadExistingTail();
-
-            // Track whether the view is at the bottom, so new lines only pull it down while it already is.
-            LogBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnLogScrolled));
-
+            Refresh();
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-            _timer.Tick += (_, _) => Pump();
+            _timer.Tick += (_, _) => Refresh();
             _timer.Start();
-
-            // The text box is not laid out yet in the constructor, so pin to the end once the window renders.
-            Loaded += (_, _) => { LogBox.ScrollToEnd(); _follow = true; };
-
             Closed += (_, _) => _timer.Stop();
-            UpdateStatus();
+            Loaded += (_, _) => ScrollToEnd();
         }
 
-        private void OnLogScrolled(object sender, ScrollChangedEventArgs e)
+        private void Refresh()
         {
-            if (e.ExtentHeightChange != 0)
+            string fingerprint = _files.Fingerprint();
+            if (fingerprint == _fingerprint) return;
+            _fingerprint = fingerprint;
+            _entries = _files.Read();
+            ShowPage(keepPlace: true);
+        }
+
+        private void Tab_Checked(object sender, RoutedEventArgs e)
+        {
+            _page = Enum.Parse<LogPage>((string)((RadioButton)sender).Tag);
+            if (_files != null && StatusText != null) ShowPage(keepPlace: false); // not while the window is being built
+        }
+
+        private void ShowPage(bool keepPlace)
+        {
+            var lines = LogFilter.Page(_entries, _page);
+            // Follow new lines only while the newest one is in view, so reading older ones is not interrupted.
+            bool follow = !keepPlace || IsAtEnd();
+            if (keepPlace && LogFilter.Added(_shown, lines) is { } added)
+                foreach (var line in added) _shown.Add(line);
+            else
             {
-                // The content grew (a new line was appended). Don't treat that as the user scrolling away;
-                // if we were pinned to the bottom, stay pinned.
-                if (_follow) LogBox.ScrollToEnd();
-                return;
+                _shown.Clear();
+                foreach (var line in lines) _shown.Add(line);
             }
 
-            // A real scroll (user or viewport): follow only while at/near the bottom.
-            _follow = e.ViewportHeight <= 0
-                      || e.VerticalOffset >= e.ExtentHeight - e.ViewportHeight - 4;
+            int alerts = LogFilter.LatestAlerts(_entries);
+            AlertsTab.Content = $"Cảnh báo  {alerts}";
+
+            bool empty = lines.All(l => l.IsSession);
+            Lines.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            EmptyPanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            EmptyTitle.Text = _page == LogPage.Alerts ? "Không có cảnh báo nào" : "Chưa có dòng nào";
+            EmptyTitle.Foreground = _page == LogPage.Alerts ? (Brush)FindResource("SafeBrush") : Brushes.White;
+            EmptyDetail.Text = _page == LogPage.Alerts ? "Launcher chưa ghi nhận dấu hiệu tấn công." : "Các dòng sẽ hiện ở đây khi bạn vào game.";
+
+            StatusText.Text = _page switch
+            {
+                LogPage.Alerts => (alerts == 0 ? "Phiên này không có cảnh báo" : $"Phiên này có {alerts} cảnh báo") +
+                    $". File: {_files.PathOf(LogKind.Attack)}",
+                LogPage.Network => $"File: {_files.PathOf(LogKind.Network)}",
+                LogPage.Protection => $"File: {_files.PathOf(LogKind.Protection)}",
+                _ => $"Thư mục: {_files.Folder}",
+            };
+            if (follow) ScrollToEnd();
         }
 
-        private void LoadExistingTail()
+        private void ScrollToEnd()
+        {
+            if (_shown.Count > 0) Lines.ScrollIntoView(_shown[^1]);
+        }
+
+        private bool IsAtEnd() => FindScroller(Lines) is not { } s || s.VerticalOffset >= s.ScrollableHeight - 4;
+
+        private static ScrollViewer? FindScroller(DependencyObject node)
+        {
+            if (node is ScrollViewer scroller) return scroller;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                if (FindScroller(VisualTreeHelper.GetChild(node, i)) is { } found) return found;
+            return null;
+        }
+
+        private void CopySelected()
+        {
+            var selected = Lines.SelectedItems.Cast<LogEntry>().ToHashSet();
+            if (selected.Count == 0) return;
+            string text = string.Join(Environment.NewLine,
+                _shown.Where(selected.Contains).Select(l => $"{l.Time:yyyy-MM-dd HH:mm:ss.fff} {l.Text}"));
+            try { Clipboard.SetText(text); }
+            catch (System.Runtime.InteropServices.ExternalException) { /* another program holds the clipboard */ }
+        }
+
+        private void OpenFolder_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                if (!File.Exists(LogPath))
-                {
-                    LogBox.Text = "(Chưa có dòng nào — khiên chưa chặn gì, hoặc chưa mở game qua launcher.)\r\n";
-                    _offset = 0;
-                    return;
-                }
-
-                using var fs = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var reader = new StreamReader(fs, Encoding.UTF8);
-                string all = reader.ReadToEnd();
-                _offset = fs.Length;
-
-                // Only keep the last chunk so opening a long log stays snappy.
-                var lines = all.Replace("\r\n", "\n").Split('\n');
-                if (lines.Length > 400)
-                    all = string.Join("\r\n", lines.Skip(lines.Length - 400));
-                else
-                    all = string.Join("\r\n", lines);
-
-                LogBox.Text = all;
-                LogBox.ScrollToEnd();
+                Directory.CreateDirectory(_files.Folder);
+                Process.Start(new ProcessStartInfo { FileName = _files.Folder, UseShellExecute = true });
             }
             catch (Exception ex)
             {
-                LogBox.Text = $"(Không đọc được file log: {ex.Message})\r\n";
-                _offset = 0;
-            }
-        }
-
-        private void Pump()
-        {
-            try
-            {
-                if (!File.Exists(LogPath)) return;
-
-                using var fs = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                if (fs.Length < _offset) _offset = 0; // the file was rotated or cleared
-                if (fs.Length == _offset) return;
-
-                fs.Seek(_offset, SeekOrigin.Begin);
-                using var reader = new StreamReader(fs, Encoding.UTF8);
-                string fresh = reader.ReadToEnd();
-                _offset = fs.Length;
-
-                if (fresh.Length == 0) return;
-
-                Append(fresh.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-            }
-            catch (IOException) { /* writer had the file; try again next tick */ }
-            catch (UnauthorizedAccessException) { }
-        }
-
-        private void Append(string text)
-        {
-            LogBox.AppendText(text);
-
-            if (LogBox.Text.Length > MaxShownChars)
-                LogBox.Text = LogBox.Text.Substring(LogBox.Text.Length - MaxShownChars);
-
-            if (_follow) LogBox.ScrollToEnd(); // follow new lines while the user is at the bottom
-            UpdateStatus();
-        }
-
-        private void UpdateStatus() => StatusText.Text = $"File: {LogPath}";
-
-        private void Clear_Click(object sender, RoutedEventArgs e)
-        {
-            // Clears only what is shown; the file on disk is left untouched.
-            LogBox.Clear();
-        }
-
-        private void OpenFile_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-                if (!File.Exists(LogPath)) File.WriteAllText(LogPath, "");
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = LogPath,
-                    UseShellExecute = true
-                });
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Không mở được file log:\n{ex.Message}", "MiniLauncher",
+                MessageBox.Show($"Không mở được thư mục log:\n{ex.Message}", "MiniLauncher",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -168,8 +139,5 @@ namespace MiniLauncher.Views
                 EmergencyController.Fire("người dùng bấm Khẩn cấp (cửa sổ Nhật ký)", manual: true);
             }
         }
-
-        private void TopMost_Checked(object sender, RoutedEventArgs e) => Topmost = true;
-        private void TopMost_Unchecked(object sender, RoutedEventArgs e) => Topmost = false;
     }
 }

@@ -7,7 +7,7 @@ namespace MiniLauncher.Services
     /// changed, removed, or if a new program/library appeared. Runs in the background and never blocks the launcher;
     /// a game update legitimately trips this, so it is a warning, not a block.
     /// </summary>
-    public sealed class GameFileCheck(IUserPrompts prompts, Action<string> log)
+    public sealed class GameFileCheck(IUserPrompts prompts, LogSink log)
     {
         private const string Title = "MiniLauncher — game file check";
 
@@ -24,19 +24,19 @@ namespace MiniLauncher.Services
                 var report = await Task.Run(() => GameManifest.Verify(gameDir, manifest));
                 if (report.Clean)
                 {
-                    log($"Game-file check OK ({report.Checked} files verified)");
+                    log.Info($"Game-file check OK ({report.Checked} files verified)");
                     return;
                 }
 
-                log($"Game-file check: {report.Modified.Count} modified, {report.Missing.Count} missing, " +
+                log.Warn($"Game-file check: {report.Modified.Count} modified, {report.Missing.Count} missing, " +
                     $"{report.UnexpectedExecutables.Count} unexpected");
-                foreach (string f in report.Modified) log("  MODIFIED " + f);
-                foreach (string f in report.Missing) log("  MISSING " + f);
-                foreach (string f in report.UnexpectedExecutables) log("  UNEXPECTED " + f);
+                foreach (string f in report.Modified) log.Warn("  MODIFIED " + f);
+                foreach (string f in report.Missing) log.Warn("  MISSING " + f);
+                foreach (string f in report.UnexpectedExecutables) log.Warn("  UNEXPECTED " + f);
 
                 if (AskToTrust(report)) await RemakeBaselineAsync(gameDir);
             }
-            catch (Exception ex) { log($"Game-file check failed: {ex.Message}"); }
+            catch (Exception ex) { log.Warn($"Game-file check failed: {ex.Message}"); }
         }
 
         private bool AskToTrust(ManifestReport report)
@@ -62,12 +62,12 @@ namespace MiniLauncher.Services
             try
             {
                 int count = await Task.Run(() => GameManifest.Generate(gameDir));
-                log($"Baseline re-made by user from the game-file check: {count} files");
+                log.Info($"Baseline re-made by user from the game-file check: {count} files");
                 prompts.Show($"Baseline updated — {count} files are now trusted.", Title, PromptIcon.Information);
             }
             catch (Exception ex)
             {
-                log($"Re-make baseline failed: {ex.Message}");
+                log.Warn($"Re-make baseline failed: {ex.Message}");
                 prompts.Show($"Could not re-make the baseline:\n{ex.Message}", Title, PromptIcon.Error);
             }
         }

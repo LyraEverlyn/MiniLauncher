@@ -42,7 +42,7 @@ internal static class Program
         Console.WriteLine("The program below plays the part of the game. Watch for BLOCKED lines.\n");
 
         // Treat the program we launch as the game, so the guard protects it and blocks only its children.
-        using var guard = GameGuard.Start(program, arguments, strict, Log, extraAllowed: new[] { program });
+        using var guard = GameGuard.Start(program, arguments, strict, (_, message) => Log(message), extraAllowed: new[] { program });
         var blocked = await guard.Completion;
 
         Console.WriteLine();
@@ -59,18 +59,18 @@ internal static class Program
         return 0;
     }
 
-    private static readonly string GuardLogPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "guard.log");
+    private static readonly string LogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "logs", "launcher.log");
 
-    // Print to the console and mirror into the launcher's guard.log, so the launcher's live log window
+    // Print to the console and mirror into the launcher's log, so the launcher's live log window
     // shows the guard's blocks in real time during this test.
     private static void Log(string message)
     {
         Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] {message}");
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(GuardLogPath)!);
-            File.AppendAllText(GuardLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [SELFTEST] {message}{Environment.NewLine}");
+            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [SELFTEST] {message}{Environment.NewLine}");
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

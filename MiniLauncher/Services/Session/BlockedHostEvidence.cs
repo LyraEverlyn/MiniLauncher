@@ -7,7 +7,7 @@ namespace MiniLauncher.Services
     /// plain-HTTP request just before the blocked one often shows what delivered the payload (e.g. a friend-status /
     /// room-join fetch). Best-effort; never throws.
     /// </summary>
-    public sealed class BlockedHostEvidence(Action<string> log, string? folder = null)
+    public sealed class BlockedHostEvidence(LogSink log, string? folder = null)
     {
         private readonly string _folder = folder ?? AppPaths.InData("evidence");
         private DateTime _last = DateTime.MinValue;
@@ -36,9 +36,9 @@ namespace MiniLauncher.Services
                     .. requests,
                 ];
                 File.WriteAllText(file, string.Join(Environment.NewLine, lines));
-                log($"Saved request evidence to {file}");
+                log.Warn($"Saved request evidence to {file}");
             }
-            catch (Exception ex) { log($"Could not save request evidence: {ex.Message}"); }
+            catch (Exception ex) { log.Warn($"Could not save request evidence: {ex.Message}"); }
         }
     }
 }

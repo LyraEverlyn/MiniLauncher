@@ -3,7 +3,7 @@ namespace MiniLauncher.Services
     /// <summary>What the layers of one play session share.</summary>
     public sealed class SessionContext
     {
-        public SessionContext(string exePath, string arguments, LaunchOptions options, ISessionView view, Action<string> log)
+        public SessionContext(string exePath, string arguments, LaunchOptions options, ISessionView view, LogSink log)
         {
             ExePath = exePath;
             Arguments = arguments;
@@ -21,7 +21,7 @@ namespace MiniLauncher.Services
         public string Arguments { get; }
         public LaunchOptions Options { get; }
         public ISessionView View { get; }
-        public Action<string> Log { get; }
+        public LogSink Log { get; }
         public IAttackResponse Response { get; }
         public DateTime StartedUtc { get; } = DateTime.UtcNow;
 

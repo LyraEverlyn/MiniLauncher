@@ -7,7 +7,7 @@ namespace MiniLauncher.Services
     /// Opens the proxy's connections to the game's servers, applies the strict firewall's address limit to them, and
     /// keeps track of the open ones so they can be closed when a rule is tightened during play.
     /// </summary>
-    internal sealed class UpstreamConnector(Action<string> log)
+    internal sealed class UpstreamConnector(LogSink log)
     {
         private static readonly HostFilter Official = new(HostFilter.OfficialHosts, allowlist: true);
 
@@ -66,14 +66,14 @@ namespace MiniLauncher.Services
             try
             {
                 IPAddress[] addresses = await Dns.GetHostAddressesAsync(host.Trim('[', ']'), token);
-                if (isNew) log($"NET {host}:{port} -> {string.Join(", ", addresses.Take(4).Select(a => a.ToString()))}");
+                if (isNew) log.Network($"NET {host}:{port} -> {string.Join(", ", addresses.Take(4).Select(a => a.ToString()))}");
                 if (_strictRanges is { } ranges)
                 {
                     addresses = addresses.Where(a => IsStrictAllowed(ranges, host, a)).ToArray();
                     if (addresses.Length == 0)
                     {
                         lock (_lock) isNew = _strictBlocked.Add(host);
-                        if (isNew) log($"STRICT BLOCKED {host}:{port} (proxy)");
+                        if (isNew) log.Network($"STRICT BLOCKED {host}:{port} (proxy)");
                         upstream.Dispose();
                         return null;
                     }
@@ -91,7 +91,7 @@ namespace MiniLauncher.Services
             }
             catch
             {
-                if (isNew) log($"NET {host}:{port} could not be reached");
+                if (isNew) log.Network($"NET {host}:{port} could not be reached");
                 Release(upstream);
                 return null;
             }

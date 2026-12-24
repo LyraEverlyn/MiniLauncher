@@ -36,7 +36,7 @@ namespace MiniLauncher.Services
         private readonly List<FileStream> _locks = [];
         private readonly HashSet<uint> _handled = [];
         private readonly List<string> _blocked = [];
-        private readonly Action<string> _log;
+        private readonly LogSink _log;
         private readonly bool _killOnForeign;
         private readonly TaskCompletionSource<IReadOnlyList<string>> _completion =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -54,7 +54,7 @@ namespace MiniLauncher.Services
         /// <summary>PID of the game process the guard started (0 until it is created).</summary>
         public int GamePid { get; private set; }
 
-        private GameGuard(Action<string> log, bool killOnForeign)
+        private GameGuard(LogSink log, bool killOnForeign)
         {
             _log = log;
             _killOnForeign = killOnForeign;
@@ -75,7 +75,7 @@ namespace MiniLauncher.Services
         /// admin over the whole PC. When true, the game is started with a SAFER "normal user" token (admin group
         /// removed, medium integrity), matching the privilege it had before the launcher became elevated.
         /// </param>
-        public static GameGuard Start(string exePath, string arguments, bool strict, Action<string> log,
+        public static GameGuard Start(string exePath, string arguments, bool strict, LogSink log,
             bool killOnForeign = false, IEnumerable<string>? extraAllowed = null, bool deElevate = false,
             bool lowIntegrity = false)
         {
@@ -183,7 +183,7 @@ namespace MiniLauncher.Services
                         if (!CreateProcessAsUserW(token, exePath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
                                 EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out process))
                             throw new Win32Exception();
-                        _log($"Game started without admin rights (normal-user token, {(lowIntegrity ? "Low" : "Medium")} integrity)");
+                        _log.Info($"Game started without admin rights (normal-user token, {(lowIntegrity ? "Low" : "Medium")} integrity)");
                     }
                     finally { CloseHandle(token); }
                 }
@@ -269,7 +269,7 @@ namespace MiniLauncher.Services
             using var process = ProcessImage.Open(PROCESS_TERMINATE | ProcessImage.QueryLimitedInformation, false, pid);
             if (process.IsInvalid)
             {
-                _log($"Process {pid} ended before it could be identified");
+                _log.Info($"Process {pid} ended before it could be identified");
                 return;
             }
 
@@ -289,7 +289,7 @@ namespace MiniLauncher.Services
             if (IsRealBrowser(path))
             {
                 _handled.Add(pid);
-                _log($"allowed browser {path} (pid {pid})");
+                _log.Info($"allowed browser {path} (pid {pid})");
                 return;
             }
 
@@ -297,7 +297,7 @@ namespace MiniLauncher.Services
             if (!TerminateProcess(process, 1)) return;
             _handled.Add(pid);
             _blocked.Add(path);
-            _log($"BLOCKED {path} (pid {pid})");
+            _log.Attack($"BLOCKED {path} (pid {pid})");
 
             // Watchdog: a foreign process is a sign of an attack — force-close the whole game.
             if (_killOnForeign) KillAll($"game started a foreign program: {path}");
@@ -327,7 +327,7 @@ namespace MiniLauncher.Services
                 if (KillReason != null) return;
                 KillReason = reason;
             }
-            _log($"KILL game: {reason}");
+            _log.Attack($"KILL game: {reason}");
             var job = _job;
             if (job != null && !job.IsInvalid) TerminateJobObject(job, 1);
         }

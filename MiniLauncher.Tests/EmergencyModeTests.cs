@@ -17,7 +17,7 @@ public sealed class EmergencyModeTests
             CutNetwork = () => order.Add("cut"),
             CloseGame = () => { order.Add("close"); if (throwOnClose) throw new InvalidOperationException("boom"); },
             QuarantineAutoRun = () => { order.Add("quarantine"); return ["bad.data2"]; },
-            Log = _ => { },
+            Log = (_, _) => { },
         };
     }
 

@@ -24,13 +24,13 @@ namespace MiniLauncher.Services
             public required Action CutNetwork;
             public required Action CloseGame;
             public required Func<IReadOnlyList<string>> QuarantineAutoRun;
-            public required Action<string> Log;
+            public required LogSink Log;
         }
 
         public static EmergencyReport Trigger(string reason, Deps d)
         {
             var r = new EmergencyReport { Reason = reason, At = DateTime.Now };
-            d.Log($"EMERGENCY triggered: {reason}");
+            d.Log.Attack($"EMERGENCY triggered: {reason}");
 
             r.EvidenceDir = Try(d.MakeEvidenceDir, "", r, "create evidence folder") ?? "";
 
@@ -41,7 +41,7 @@ namespace MiniLauncher.Services
 
             // 2. Cut the game's network immediately (reversible, scoped to the game) so any exfil stops now,
             //    rather than only once the game is closed a few seconds later.
-            if (RunStep(d.CutNetwork, r, "cut the game's network")) { r.NetworkCut = true; d.Log("EMERGENCY: game network cut"); }
+            if (RunStep(d.CutNetwork, r, "cut the game's network")) { r.NetworkCut = true; d.Log.Attack("EMERGENCY: game network cut"); }
 
             // 3. The slower evidence — walking the game/data folders for changed files, and the log tail — after
             //    the network is already cut.
@@ -54,15 +54,15 @@ namespace MiniLauncher.Services
             SafeWrite(d, "recent-log.txt", r.RecentLog, r);
 
             // 4. Close the game and its processes.
-            if (RunStep(d.CloseGame, r, "close the game")) { r.GameClosed = true; d.Log("EMERGENCY: game closed"); }
+            if (RunStep(d.CloseGame, r, "close the game")) { r.GameClosed = true; d.Log.Attack("EMERGENCY: game closed"); }
 
             // 5. Quarantine any unknown auto-run file left behind.
             r.Quarantined = Try(d.QuarantineAutoRun, [], r, "quarantine auto-run files")!;
-            if (r.Quarantined.Count > 0) d.Log($"EMERGENCY: quarantined {r.Quarantined.Count} auto-run file(s)");
+            if (r.Quarantined.Count > 0) d.Log.Attack($"EMERGENCY: quarantined {r.Quarantined.Count} auto-run file(s)");
 
             r.Summary = BuildSummary(r);
             SafeWrite(d, "report.txt", SummaryHeader(r).Concat(r.Summary.Split('\n')).ToList(), r);
-            d.Log($"EMERGENCY done: {r.Quarantined.Count} quarantined, {r.ChangedFiles.Count} changed files, " +
+            d.Log.Attack($"EMERGENCY done: {r.Quarantined.Count} quarantined, {r.ChangedFiles.Count} changed files, " +
                   $"{r.Problems.Count} step error(s). Evidence: {r.EvidenceDir}");
             return r;
         }

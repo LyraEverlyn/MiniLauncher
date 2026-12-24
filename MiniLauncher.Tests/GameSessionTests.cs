@@ -31,7 +31,7 @@ public sealed class GameSessionTests
 
     private static SessionContext Context(ISessionView view, bool killSwitch = true, string exe = "/game/MiniGameApp.exe",
         string arguments = "") =>
-        new(exe, arguments, new LaunchOptions(Strict: false, NetFilter: true, killSwitch, BlockTelemetry: true), view, _ => { });
+        new(exe, arguments, new LaunchOptions(Strict: false, NetFilter: true, killSwitch, BlockTelemetry: true), view, (_, _) => { });
 
     [Fact]
     public async Task LayersStartInOrderAndStopInReverseWithTheEmergencyDisarmedFirst()
@@ -104,7 +104,7 @@ public sealed class GameSessionTests
             var view = new View([]);
             var context = new SessionContext(exe, $"/d /s /c \"\"{ping}\" -n 30 127.0.0.1\"",
                 new LaunchOptions(Strict: false, NetFilter: false, KillSwitch: true, BlockTelemetry: true), view,
-                m => { lock (log) log.Add(m); });
+                (_, m) => { lock (log) log.Add(m); });
             await new GameSession([new GameLayer((_, _) => { })]).RunAsync(context).WaitAsync(TimeSpan.FromSeconds(60));
 
             Assert.True(view.ArmedWhileRunning);
@@ -146,7 +146,7 @@ public sealed class GameSessionTests
         string dir = Directory.CreateTempSubdirectory("evidence").FullName;
         try
         {
-            var evidence = new BlockedHostEvidence(_ => { }, dir);
+            var evidence = new BlockedHostEvidence((_, _) => { }, dir);
             evidence.Save("github.com", ["12:00:00.000  GET http://a/b"]);
             evidence.Save("github.com", []);
             string text = File.ReadAllText(Assert.Single(Directory.GetFiles(dir, "block_*.txt")));
@@ -170,7 +170,7 @@ public sealed class GameSessionTests
         {
             string exe = Path.Combine(dir, GameLaunch.Executable);
             File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
-            using var proxy = new GameProxy(HostFilter.Default(), _ => { }) { BlockInviteChannel = true, OfficialOnly = true };
+            using var proxy = new GameProxy(HostFilter.Default(), (_, _) => { }) { BlockInviteChannel = true, OfficialOnly = true };
             using (var client = new System.Net.Sockets.TcpClient("127.0.0.1", proxy.Port))
             {
                 await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"CONNECT {target} HTTP/1.1\r\n\r\n"));
@@ -180,7 +180,7 @@ public sealed class GameSessionTests
             var log = new List<string>();
             var context = new SessionContext(exe, "/d /c exit",
                 new LaunchOptions(Strict: false, NetFilter: true, KillSwitch: true, BlockTelemetry: true), view,
-                m => { lock (log) log.Add(m); }) { Proxy = proxy };
+                (_, m) => { lock (log) log.Add(m); }) { Proxy = proxy };
             await new GameSession([new GameLayer((_, _) => { })]).RunAsync(context).WaitAsync(TimeSpan.FromSeconds(60));
 
             Assert.Equal(message, view.Result!.HasFindings);

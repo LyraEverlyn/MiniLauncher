@@ -24,7 +24,7 @@ namespace MiniLauncher.Services
         private readonly UpstreamConnector _upstreams;
         private readonly FriendListRelay _friends;
         private readonly RequestHistory _history = new();
-        private readonly Action<string> _log;
+        private readonly LogSink _log;
         private readonly Action<string>? _onBlocked;
         private readonly CancellationTokenSource _cts = new();
         private readonly HashSet<string> _blocked = [];
@@ -32,7 +32,7 @@ namespace MiniLauncher.Services
         private int _connections;
 
         /// <param name="onBlocked">Called with the host each time a payload host is blocked (watchdog hook).</param>
-        public GameProxy(HostFilter filter, Action<string> log, Action<string>? onBlocked = null, bool blockTelemetry = true)
+        public GameProxy(HostFilter filter, LogSink log, Action<string>? onBlocked = null, bool blockTelemetry = true)
         {
             _policy = new ConnectionPolicy(filter);
             _upstreams = new UpstreamConnector(log);
@@ -114,7 +114,12 @@ namespace MiniLauncher.Services
                 isNew = _blocked.Add(refusal.Target);
                 if (refusal.IsUnexpected) _unexpected.Add(refusal.Target);
             }
-            if (isNew) _log(refusal.LogLine);
+            if (isNew) _log(refusal.Kind switch
+            {
+                RefusalKind.PayloadHost => LogKind.Attack,
+                RefusalKind.NotOfficial => LogKind.Warning,
+                _ => LogKind.Network,
+            }, refusal.LogLine);
             if (refusal.Kind == RefusalKind.PayloadHost) _onBlocked?.Invoke(refusal.Target);
             else if (refusal.Kind == RefusalKind.NotOfficial && isNew) OnUnlisted?.Invoke(refusal.Target);
         }
@@ -281,7 +286,7 @@ namespace MiniLauncher.Services
                     if (!TlsClientHello.TryRead(head.AsSpan(0, length), out string? name))
                     {
                         if (length < head.Length) continue; // the greeting is still arriving
-                        _log($"TLS greeting too long to check, REFUSED {tunnel}");
+                        _log.Warn($"TLS greeting too long to check, REFUSED {tunnel}");
                         return;
                     }
                     if (name == null) break; // not TLS, or no name sent

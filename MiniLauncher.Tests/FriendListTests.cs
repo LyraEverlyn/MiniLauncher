@@ -69,7 +69,7 @@ public sealed class FriendListTests
         var requests = new List<string>();
         using var server = StartServer(requests, Convert.ToBase64String(Cipher("""[0,[{"uin":7}]]""")), out int port);
         string host = $"127.0.0.1:{port}";
-        using var proxy = new GameProxy(HostFilter.Default(), _ => { })
+        using var proxy = new GameProxy(HostFilter.Default(), (_, _) => { })
         { BlockInviteChannel = true, AllowFriendList = true, OfficialOnly = true };
         proxy.AllowForSession("127.0.0.1");
         using var http = new HttpClient(new HttpClientHandler { Proxy = new AlwaysProxy(proxy.Port) })
@@ -92,7 +92,7 @@ public sealed class FriendListTests
     {
         var requests = new List<string>();
         using var server = StartServer(requests, "", out int port);
-        using var proxy = new GameProxy(HostFilter.Default(), _ => { })
+        using var proxy = new GameProxy(HostFilter.Default(), (_, _) => { })
         { BlockInviteChannel = true, AllowFriendList = true, OfficialOnly = true };
         using var http = new HttpClient(new HttpClientHandler { Proxy = new AlwaysProxy(proxy.Port) });
         Assert.Equal("[-1]", Decipher(await http.GetStringAsync(Url(ListCall, $"127.0.0.1:{port}"))));

@@ -36,7 +36,7 @@ namespace MiniLauncher.Tests
         [Fact]
         public async Task ProxyRefusesMinilbPathOnAnyPortWhenInviteBlockOn()
         {
-            using var proxy = new GameProxy(HostFilter.Default(), _ => { }) { BlockInviteChannel = true };
+            using var proxy = new GameProxy(HostFilter.Default(), (_, _) => { }) { BlockInviteChannel = true };
             using var handler = new HttpClientHandler { Proxy = new WebProxy($"http://127.0.0.1:{proxy.Port}"), UseProxy = true };
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
             // 192.0.2.0/24 is TEST-NET-1 (never routable): if the proxy did NOT refuse first it would try to
@@ -89,7 +89,7 @@ namespace MiniLauncher.Tests
         [Fact]
         public void InviteChannelBlockIsOffByDefault()
         {
-            using var proxy = new GameProxy(HostFilter.Default(), _ => { });
+            using var proxy = new GameProxy(HostFilter.Default(), (_, _) => { });
             Assert.False(proxy.BlockInviteChannel);
             proxy.BlockInviteChannel = true;
             Assert.True(proxy.BlockInviteChannel); // runtime toggle

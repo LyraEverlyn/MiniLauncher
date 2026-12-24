@@ -32,7 +32,7 @@ namespace MiniLauncher.Services
         public readonly record struct Conn(IPAddress Remote, uint Pid, Action? Sever);
 
         private readonly IPAddress[] _hubIps;
-        private readonly Action<string> _log;
+        private readonly LogSink _log;
         private readonly Action<string>? _onContact;
         private readonly Func<uint, string?> _resolvePid;
         private readonly Func<IEnumerable<Conn>> _connections;
@@ -49,12 +49,12 @@ namespace MiniLauncher.Services
         /// <param name="hubIps">Hub addresses to watch; defaults to <see cref="DefaultHubIps"/>.</param>
         /// <param name="resolvePid">Maps an owning pid to its executable path; the test injects a fake.</param>
         /// <param name="connections">Source of current TCP connections; the test injects a fake.</param>
-        public DevBridgeWatchdog(Action<string>? onContact = null, Action<string>? log = null,
+        public DevBridgeWatchdog(Action<string>? onContact = null, LogSink? log = null,
             IEnumerable<string>? hubIps = null, Func<uint, string?>? resolvePid = null,
             Func<IEnumerable<Conn>>? connections = null)
         {
             _onContact = onContact;
-            _log = log ?? (_ => { });
+            _log = log ?? ((_, _) => { });
             _hubIps = (hubIps ?? DefaultHubIps).Select(IPAddress.Parse).ToArray();
             _resolvePid = resolvePid ?? ProcessImage.PathOf;
             _connections = connections ?? EnumerateTcpConnections;
@@ -83,14 +83,14 @@ namespace MiniLauncher.Services
                     }
                     catch (Exception ex)
                     {
-                        _log($"(dev-bridge watchdog poll failed: {ex.Message})");
+                        _log.Warn($"(dev-bridge watchdog poll failed: {ex.Message})");
                     }
                     _cts.Token.WaitHandle.WaitOne(PollIntervalMs);
                 }
             }
             catch (ObjectDisposedException) { /* disposed during shutdown — stop quietly */ }
             catch (OperationCanceledException) { /* cancelled during shutdown — stop quietly */ }
-            catch (Exception ex) { _log($"(dev-bridge watchdog stopped: {ex.Message})"); }
+            catch (Exception ex) { _log.Warn($"(dev-bridge watchdog stopped: {ex.Message})"); }
         }
 
         // Cut the link every time it appears; warn (and remember) only on the first contact, to avoid log spam.
@@ -102,7 +102,7 @@ namespace MiniLauncher.Services
             if (Interlocked.Exchange(ref _warned, 1) == 0)
             {
                 ContactReason = reason;
-                _log($"WARNING: {reason}");
+                _log.Attack($"WARNING: {reason}");
                 _onContact?.Invoke(reason);
             }
             conn.Sever?.Invoke();
@@ -122,9 +122,9 @@ namespace MiniLauncher.Services
         {
             uint result = TcpTable.Abort(row);
             if (result == 0)
-                _log("dev-bridge connection cut (SetTcpEntry ok)");
+                _log.Warn("dev-bridge connection cut (SetTcpEntry ok)");
             else
-                _log($"(could not cut dev-bridge connection, error {result}" +
+                _log.Warn($"(could not cut dev-bridge connection, error {result}" +
                      (result == ERROR_ACCESS_DENIED ? " — run the launcher as administrator to cut it" : "") + ")");
         }
 

@@ -51,7 +51,7 @@ namespace MiniLauncher.Services
         /// only recorded (and only counted as protected) when the native call returns success AND the label reads
         /// back as present — a failure is never reported as a block.
         /// </summary>
-        public static List<string> Block(bool includeDocuments, Action<string> log)
+        public static List<string> Block(bool includeDocuments, LogSink log)
         {
             var done = new List<string>();
             foreach (string dir in SensitiveFolders(includeDocuments))
@@ -69,11 +69,11 @@ namespace MiniLauncher.Services
                     // on disk that the tray (which only knows recorded folders) could never undo.
                     MandatoryLabel.Clear(dir);
                     foreach (string probe in probes) MandatoryLabel.Clear(probe);
-                    log($"read-block FAILED for {dir} (error {err}; label did not read back) — NOT protected, reverted");
+                    log.Warn($"read-block FAILED for {dir} (error {err}; label did not read back) — NOT protected, reverted");
                     continue;
                 }
                 done.Add(dir);
-                log($"read-block: Low game can no longer read {dir} ({probes.Count} secret file(s) verified)");
+                log.Info($"read-block: Low game can no longer read {dir} ({probes.Count} secret file(s) verified)");
                 WriteRecord(Union(ReadRecord(), done), log);
             }
             return done;
@@ -140,7 +140,7 @@ namespace MiniLauncher.Services
         /// to restore are KEPT in the record (still blocked) so the user is not told they are clear when they are
         /// not; the record is deleted only when every folder was restored.
         /// </summary>
-        public static void Restore(Action<string> log)
+        public static void Restore(LogSink log)
         {
             string[] dirs = ReadRecord();
             var stillBlocked = new List<string>();
@@ -155,11 +155,11 @@ namespace MiniLauncher.Services
                 foreach (string probe in probes) MandatoryLabel.Clear(probe);
 
                 if (err == 0 && !MandatoryLabel.HasNoReadUp(dir) && !probes.Any(MandatoryLabel.HasNoReadUp))
-                    log($"read-block: restored read access to {dir}");
+                    log.Info($"read-block: restored read access to {dir}");
                 else
                 {
                     stillBlocked.Add(dir);
-                    log($"read-block: could NOT fully restore {dir} (error {err}) — still blocked");
+                    log.Warn($"read-block: could NOT fully restore {dir} (error {err}) — still blocked");
                 }
             }
             if (stillBlocked.Count > 0) WriteRecord(stillBlocked, log);
@@ -182,7 +182,7 @@ namespace MiniLauncher.Services
         private static IEnumerable<string> Union(IEnumerable<string> a, IEnumerable<string> b)
             => a.Union(b, StringComparer.OrdinalIgnoreCase);
 
-        private static void WriteRecord(IEnumerable<string> dirs, Action<string> log)
+        private static void WriteRecord(IEnumerable<string> dirs, LogSink log)
         {
             try
             {
@@ -190,7 +190,7 @@ namespace MiniLauncher.Services
                 File.WriteAllLines(RecordPath, dirs.Where(d => !string.IsNullOrWhiteSpace(d))
                                                    .Distinct(StringComparer.OrdinalIgnoreCase));
             }
-            catch (Exception ex) { log($"read-block: could not write the undo record: {ex.Message}"); }
+            catch (Exception ex) { log.Warn($"read-block: could not write the undo record: {ex.Message}"); }
         }
     }
 }

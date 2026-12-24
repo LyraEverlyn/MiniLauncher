@@ -29,17 +29,17 @@ namespace MiniLauncher.Services
         /// other defences still apply, so a failure here must never stop the game from launching.
         /// </summary>
         public static InviteGatewayFirewall? TryStart(IReadOnlyCollection<string> executables,
-            IReadOnlyCollection<int> ports, Action<string> log)
+            IReadOnlyCollection<int> ports, LogSink log)
         {
             try
             {
                 var fw = new InviteGatewayFirewall(executables, ports);
-                log($"Invite-gateway port block ON (WFP): refusing game TCP to ports {string.Join(", ", ports)}");
+                log.Network($"Invite-gateway port block ON (WFP): refusing game TCP to ports {string.Join(", ", ports)}");
                 return fw;
             }
             catch (Exception ex)
             {
-                log($"Invite-gateway port block could NOT be set up ({ex.Message}) — relying on the proxy path block");
+                log.Warn($"Invite-gateway port block could NOT be set up ({ex.Message}) — relying on the proxy path block");
                 return null;
             }
         }

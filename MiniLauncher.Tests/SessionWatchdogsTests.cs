@@ -17,8 +17,8 @@ public sealed class SessionWatchdogsTests
             var warned = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             IAttackResponse response = killSwitch
                 ? new CloseGameResponse(r => closed.TrySetResult(r), _ => { })
-                : new RescueModeResponse(r => warned.TrySetResult(r), _ => { });
-            using var watchdogs = new SessionWatchdogs([dir], response.OnAttackSign, _ => { });
+                : new RescueModeResponse(r => warned.TrySetResult(r), (_, _) => { });
+            using var watchdogs = new SessionWatchdogs([dir], response.OnAttackSign, (_, _) => { });
 
             string dropped = Path.Combine(dir, "payload.exe");
             await File.WriteAllTextAsync(dropped, "x");
@@ -38,7 +38,7 @@ public sealed class SessionWatchdogsTests
         Directory.CreateDirectory(dir);
         try
         {
-            using var watchdogs = new SessionWatchdogs([dir], _ => { }, _ => { });
+            using var watchdogs = new SessionWatchdogs([dir], _ => { }, (_, _) => { });
             string dropped = Path.Combine(dir, "slow.exe");
             using (var writer = new FileStream(dropped, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {

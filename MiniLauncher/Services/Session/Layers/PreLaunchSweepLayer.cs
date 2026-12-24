@@ -13,7 +13,7 @@ namespace MiniLauncher.Services
             var swept = DataWwwSweeper.Sweep(context.DataDirs, p => Quarantine.Isolate(p, context.Log), context.Log);
             context.SweptFiles = swept;
             if (swept.Count > 0)
-                context.Log($"data\\www pre-launch sweep quarantined {swept.Count} suspicious file(s)");
+                context.Log.Warn($"data\\www pre-launch sweep quarantined {swept.Count} suspicious file(s)");
             return Task.CompletedTask;
         }
 

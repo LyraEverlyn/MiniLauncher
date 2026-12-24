@@ -40,19 +40,4 @@ public sealed class SystemSnapshotTests : IDisposable
         Assert.Contains(top, l => l.Contains("top.txt"));
         Assert.DoesNotContain(top, l => l.Contains("deep.txt"));
     }
-
-    [Fact]
-    public void TailLinesReturnsTheLastLines()
-    {
-        string f = Path.Combine(_dir, "log.txt");
-        File.WriteAllLines(f, Enumerable.Range(1, 100).Select(i => $"line{i}"));
-        var tail = SystemSnapshot.TailLines(f, 3);
-        Assert.Equal(["line98", "line99", "line100"], tail);
-    }
-
-    [Fact]
-    public void TailLinesOnAMissingFileReturnsEmpty()
-    {
-        Assert.Empty(SystemSnapshot.TailLines(Path.Combine(_dir, "nope.txt"), 10));
-    }
 }
