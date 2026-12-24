@@ -58,21 +58,20 @@ namespace MiniLauncher.Services
             var done = new List<string>();
             foreach (string dir in SensitiveFolders(includeDocuments))
             {
-                uint err = MandatoryLabel.SetNoReadUp(dir);
-                if (err != 0)
-                {
-                    log($"read-block FAILED for {dir} (error {err}) — NOT protected");
-                    continue;
-                }
                 // The root label is inherited by children, but a child that carries its OWN explicit label would
                 // NOT inherit it and would stay readable. So label the actual secret files/stores explicitly too,
                 // and verify THOSE — not just the folder root — before claiming the folder is protected.
                 var probes = SecretProbes(dir);
+                uint err = MandatoryLabel.SetNoReadUp(dir);
                 foreach (string probe in probes) MandatoryLabel.SetNoReadUp(probe);
 
-                if (!MandatoryLabel.HasNoReadUp(dir) || !probes.All(MandatoryLabel.HasNoReadUp))
+                if (err != 0 || !MandatoryLabel.HasNoReadUp(dir) || !probes.All(MandatoryLabel.HasNoReadUp))
                 {
-                    log($"read-block FAILED for {dir} (a secret file did not read back as blocked) — NOT protected");
+                    // Verification failed. Clear anything we DID manage to label, so no half-applied label is left
+                    // on disk that the tray (which only knows recorded folders) could never undo.
+                    MandatoryLabel.Clear(dir);
+                    foreach (string probe in probes) MandatoryLabel.Clear(probe);
+                    log($"read-block FAILED for {dir} (error {err}; label did not read back) — NOT protected, reverted");
                     continue;
                 }
                 done.Add(dir);
