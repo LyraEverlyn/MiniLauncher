@@ -56,13 +56,14 @@
     <!-- Dark rounded button that floats on the artwork. -->
     <Style x:Key="PillButton" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
+        <Setter Property="Border.CornerRadius" Value="28"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Back" Background="{TemplateBinding Background}" CornerRadius="28"
+                    <Border x:Name="Back" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding Border.CornerRadius}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -80,6 +81,8 @@
     <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource PillButton}">
         <Setter Property="Background" Value="{StaticResource SelectedBrush}"/>
         <Setter Property="Height" Value="28"/>
+        <!-- Half the height: WPF turns a larger radius into an oval. -->
+        <Setter Property="Border.CornerRadius" Value="14"/>
         <Setter Property="Padding" Value="11,0"/>
         <Setter Property="Margin" Value="0,0,6,0"/>
         <Setter Property="FontSize" Value="12"/>

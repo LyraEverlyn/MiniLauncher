@@ -1,7 +1,7 @@
 [Setup]
 AppId={{9A8B7C6D-5E4F-3A2B-1C0D-E9F8A7B6C5D4}
 AppName=MiniLauncher
-AppVersion=1.6.3
+AppVersion=1.6.4
 AppPublisher=Lyra Everlyn
 AppPublisherURL=https://github.com/LyraEverlyn/MiniLauncher
 AppSupportURL=https://github.com/LyraEverlyn/MiniLauncher/issues
