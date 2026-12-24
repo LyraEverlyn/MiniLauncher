@@ -350,10 +350,18 @@ namespace MiniWorldLauncher
         // When the game is force-closed for reaching a blocked (payload) host, save the recent requests it made
         // through the proxy to the evidence folder — the plain-HTTP request just before the blocked one often
         // shows what delivered the payload (e.g. a friend-status / room-join fetch). Best-effort; never throws.
+        private DateTime _lastBlockEvidence = DateTime.MinValue;
+
         private void DumpBlockedRequestEvidence(string host, GameProxy? proxy)
         {
             try
             {
+                // One file per burst: a single trigger often hits the same host several times in a second or two
+                // (e.g. 3 GitHub attempts). The first file already holds the request history that led up to it, so
+                // skip the repeats instead of writing three near-identical files.
+                if ((DateTime.Now - _lastBlockEvidence).TotalSeconds < 5) return;
+                _lastBlockEvidence = DateTime.Now;
+
                 var requests = proxy?.RecentRequests() ?? [];
                 string dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiniLauncher", "evidence");
@@ -361,7 +369,8 @@ namespace MiniWorldLauncher
                 string file = Path.Combine(dir, $"block_{DateTime.Now:yyyyMMdd_HHmmss_fff}.txt");
                 var lines = new List<string>
                 {
-                    $"Game force-closed: it tried to reach a blocked host: {host}",
+                    $"Blocked-host event — the game tried to reach a blocked (payload) host: {host}",
+                    "(The download was refused. The game is closed too unless 'Kill on attack' is off / rescue mode.)",
                     $"Time: {DateTime.Now:yyyy-MM-dd HH:mm:ss}",
                     "",
                     "Requests the game made through the proxy just before (oldest first; HTTPS shows host only,",

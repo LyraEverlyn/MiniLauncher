@@ -197,8 +197,13 @@ namespace MiniLauncher.Services
                     // Keep a short, privacy-safe history of what the game asked for, so that when a blocked host
                     // forces a kill we can dump the requests that led up to it and find where the payload came
                     // from. For HTTPS we only see the CONNECT host:port (the path is encrypted); for plain HTTP we
-                    // see the full URL, with sensitive query values redacted.
-                    RecordRequest($"{method} {(isConnect ? parts[1] : SanitizeUrl(parts[1]))}");
+                    // see the full URL, with sensitive query values redacted. Telemetry requests are left out —
+                    // they fire constantly and would crowd the useful entries out of the short history.
+                    string recordHost = isConnect
+                        ? SplitHostPort(parts[1], 443).Item1
+                        : (Uri.TryCreate(parts[1], UriKind.Absolute, out var ru) ? ru.Host : "");
+                    if (!HostFilter.IsTelemetry(recordHost))
+                        RecordRequest($"{method} {(isConnect ? parts[1] : SanitizeUrl(parts[1]))}");
 
                     if (isConnect)
                         await HandleConnectAsync(stream, parts[1]);
@@ -451,7 +456,7 @@ namespace MiniLauncher.Services
         {
             key = key.ToLowerInvariant();
             foreach (string s in new[] { "token", "auth", "sign", "secret", "passwd", "password", "pwd",
-                                         "ticket", "session", "sessionid", "sig", "credential" })
+                                         "ticket", "session", "sessionid", "sig", "credential", "s7" })
                 if (key.Contains(s)) return true;
             return false;
         }
