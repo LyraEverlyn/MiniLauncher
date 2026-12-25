@@ -19,9 +19,10 @@ typedef int(__cdecl *loadbuffer_fn)(void *L, const char *text, u32 length, const
 #define REPORT_ADDRESS 0x5AFE0002
 #define MARKER(variable, value) __asm__ volatile("movl %1, %0" : "=r"(variable) : "i"(value))
 
-/* The launcher reads this from outside. Keep in step with LoadGuardReport.cs. */
+/* The launcher reads this from outside. Keep in step with LoadGuard.cs. A slot holds the whole of any config file the
+   game loads this way that contains code (the largest, version2.lua, is 87 KB). */
 #define SLOTS 16
-#define SLOT_TEXT 1016
+#define SLOT_TEXT (128 * 1024 - 8)
 struct slot { volatile u32 number; u32 length; u8 text[SLOT_TEXT]; };
 struct report { volatile long checked; volatile long refused; struct slot slots[SLOTS]; };
 
@@ -63,7 +64,7 @@ int __cdecl loadguard(void *L, const char *text, u32 length, const char *name)
     struct slot *slot = &report->slots[(number - 1) % SLOTS];
     slot->number = 0;
     slot->length = length;
-    for (u32 i = 0; i < SLOT_TEXT; i++) *(volatile u8 *)&slot->text[i] = i < length ? s[i] : 0;
+    for (u32 i = 0; i < length && i < SLOT_TEXT; i++) *(volatile u8 *)&slot->text[i] = s[i];
     slot->number = number;
 
     char bad[1];

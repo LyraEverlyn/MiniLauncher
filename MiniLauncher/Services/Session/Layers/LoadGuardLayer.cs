@@ -141,13 +141,18 @@ namespace MiniLauncher.Services
 
         private void Report(SessionContext context, RefusedCode refused)
         {
+            if (refused.ServerReply is { } reply)
+            {
+                context.Log.Warn($"The server answered \"{reply}\" where the game expected data; the code guard did not run it");
+                return;
+            }
             _refused++;
             string file = Path.Combine(_evidence, $"refused_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{_refused}.txt");
             if (_refused > MaxSaved) file = "(not saved: too many)"; // a flood must not fill the disk
             else try
             {
                 Directory.CreateDirectory(_evidence);
-                File.WriteAllText(file, refused.Text);
+                File.WriteAllBytes(file, refused.Bytes);
             }
             catch (Exception ex) { file = $"(not saved: {ex.Message})"; }
 

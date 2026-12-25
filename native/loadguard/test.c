@@ -21,6 +21,11 @@ static void (*pushlstring)(lua_State *, const char *, size_t);
 static void (*setfield)(lua_State *, int, const char *);
 #define GLOBALS (-10002)
 
+/* As in loadguard.c. */
+#define SLOTS 16
+#define SLOT_SIZE (128 * 1024)
+#define SLOT_TEXT (SLOT_SIZE - 8)
+
 static BYTE *site, *cave;
 static LONG original, patched;
 static LONG *report;
@@ -32,7 +37,7 @@ static void install(HMODULE lua, const char *blob_path)
 {
     FILE *f = fopen(blob_path, "rb");
     cave = VirtualAlloc(0, 65536, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    report = VirtualAlloc(0, 65536, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    report = VirtualAlloc(0, 8 + SLOTS * SLOT_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     size_t n = fread(cave, 1, 65536, f);
     fclose(f);
     DWORD real = (DWORD)GetProcAddress(lua, "luaL_loadbuffer"), old;
@@ -157,6 +162,24 @@ int main(int argc, char **argv)
     check(n && !strcmp(n, "2nil"), "what refused code returns");
     const char *r = run(L, "pwned = nil pcall(totable, '(function() pwned = true end)()') return pwned and 'yes' or 'no'");
     check(r && !strcmp(r, "no"), "StrToTable attack");
+
+    /* The launcher gets the whole text, up to what a slot holds. */
+    static const int sizes[] = {20, 1016, 1017, 5410, 90000, SLOT_TEXT - 31, SLOT_TEXT - 30, SLOT_TEXT + 5000};
+    for (int i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++)
+    {
+        int size = sizes[i], length = size + 31, kept = length < SLOT_TEXT ? length : SLOT_TEXT;
+        char *text = malloc(size), *whole = malloc(length + 1);
+        for (int k = 0; k < size; k++) text[k] = 'a' + k % 26;
+        memcpy(text, "{f()}--", 7);
+        sprintf(whole, "do local ret =\n%.*s\n\nreturn ret end", size, text);
+        with_text(L, text, size);
+        run(L, "pcall(safe, input)");
+        LONG number = report[1];
+        BYTE *slot = (BYTE *)report + 8 + (number - 1) % SLOTS * SLOT_SIZE;
+        check(*(LONG *)slot == number && *(LONG *)(slot + 4) == length && !memcmp(slot + 8, whole, kept), "the whole text is kept");
+        free(text);
+        free(whole);
+    }
 
     /* Data the game's own writers produce, and everyday Lua data. */
     static const char *good[] = {

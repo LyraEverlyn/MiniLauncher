@@ -12,6 +12,7 @@ namespace MiniLauncher.Tests;
 public sealed class LoadGuardTests : IDisposable
 {
     private const uint Base = 0x77940000, Site = Base + 0x41C8, Real = Base + 0x3320;
+    private const int SlotSize = 128 * 1024; // as in loadguard.c
     private readonly string _evidence = Directory.CreateTempSubdirectory("loadguard").FullName;
     private readonly List<string> _log = [];
     private readonly View _view = new();
@@ -28,8 +29,13 @@ public sealed class LoadGuardTests : IDisposable
         public Memory() => Write(Site, [0xE8, 0x53, 0xF1, 0xFF, 0xFF]); // as in the real file
         public (uint Base, string Path)? FindModule(string fileName) =>
             Loaded && fileName == "liblua.dll" ? (Base, "liblua.dll") : null;
-        public byte[] Read(uint address, int length) =>
-            [.. Enumerable.Range(0, length).Select(i => _bytes.GetValueOrDefault(address + (uint)i))];
+        public Action<uint, int>? AfterRead;
+        public byte[] Read(uint address, int length)
+        {
+            byte[] data = [.. Enumerable.Range(0, length).Select(i => _bytes.GetValueOrDefault(address + (uint)i))];
+            AfterRead?.Invoke(address, length);
+            return data;
+        }
         public void Write(uint address, ReadOnlySpan<byte> data)
         {
             for (int i = 0; i < data.Length; i++) _bytes[address + (uint)i] = data[i];
@@ -49,9 +55,9 @@ public sealed class LoadGuardTests : IDisposable
         /// <summary>What the guard does in the game when it refuses something.</summary>
         public void Refuse(uint number, string text)
         {
-            uint report = Allocated[0], slot = report + 8 + (number - 1) % 16 * 1024;
+            uint report = Allocated[0], slot = report + 8 + (number - 1) % 16 * SlotSize;
             byte[] bytes = Encoding.UTF8.GetBytes(text);
-            Write(slot + 8, bytes.AsSpan(0, Math.Min(bytes.Length, 1016)));
+            Write(slot + 8, bytes.AsSpan(0, Math.Min(bytes.Length, SlotSize - 8)));
             Write(slot + 4, BitConverter.GetBytes(bytes.Length));
             Write(slot, BitConverter.GetBytes(number));
             Write(report + 4, BitConverter.GetBytes(number));
@@ -126,9 +132,10 @@ public sealed class LoadGuardTests : IDisposable
         Assert.Empty(guard.TakeRefused());
         memory.Refuse(1, "do local ret =\n(function() end)()");
         memory.Refuse(2, new string('x', 5000));
+        memory.Refuse(3, new string('y', 200_000));
         var refused = guard.TakeRefused();
-        Assert.Equal(["do local ret =\n(function() end)()", new string('x', 1016)], refused.Select(r => r.Text));
-        Assert.Equal(5000, refused[1].Length);
+        Assert.Equal(["do local ret =\n(function() end)()", new string('x', 5000), new string('y', SlotSize - 8)], refused.Select(r => r.Text));
+        Assert.Equal(200_000, refused[2].Length);
         Assert.Empty(guard.TakeRefused());
     }
 
@@ -175,6 +182,59 @@ public sealed class LoadGuardTests : IDisposable
 
         layer.Step(context, []);
         Assert.True(memory.Disposed);
+    }
+
+    [Fact]
+    public void TextOverwrittenWhileItIsReadIsLeftOut()
+    {
+        var memory = new Memory();
+        var guard = Install(memory);
+        memory.Refuse(1, "old text");
+        memory.AfterRead = (address, _) =>
+        {
+            if (address != memory.Allocated[0] + 16) return; // the first slot's text
+            memory.AfterRead = null;
+            memory.Refuse(17, "new text");
+        };
+        Assert.Empty(guard.TakeRefused());
+    }
+
+    [Theory]
+    [InlineData("fail")]
+    [InlineData("error:auth_fail")]
+    public void AServersShortReplyIsNotAnAttack(string reply)
+    {
+        var memory = new Memory();
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence);
+        var context = Context();
+        layer.Step(context, [7]);
+        memory.Refuse(1, $"do local ret =\n{reply}\n\nreturn ret end");
+        memory.Refuse(2, $"return {reply}");
+        layer.Step(context, [7]);
+        Assert.Equal(2, _log.Count(l => l.StartsWith("Warning") && l.Contains($"\"{reply}\"")));
+        Assert.DoesNotContain(_log, l => l.StartsWith("Attack"));
+        Assert.Empty(Directory.GetFiles(_evidence));
+    }
+
+    [Theory]
+    [InlineData("do local ret =\nfail()\n\nreturn ret end")]
+    [InlineData("do local ret =\nfail'x'\n\nreturn ret end")]
+    [InlineData("do local ret =\nfail{}\n\nreturn ret end")]
+    [InlineData("do local ret =\nfail x = 1\n\nreturn ret end")]
+    [InlineData("do local ret =\na.b\n\nreturn ret end")]
+    [InlineData("return fail()")]
+    [InlineData("return error:auth_fail()")]
+    [InlineData("fail")]
+    public void AnythingMoreThanABareWordIsStillAnAttack(string text)
+    {
+        var memory = new Memory();
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence);
+        var context = Context();
+        layer.Step(context, [7]);
+        memory.Refuse(1, text);
+        layer.Step(context, [7]);
+        Assert.Contains(_log, l => l.StartsWith("Attack CODE REFUSED"));
+        Assert.Equal(text, File.ReadAllText(Assert.Single(Directory.GetFiles(_evidence))));
     }
 
     [Fact]
