@@ -22,6 +22,9 @@ namespace MiniLauncher.Services
         private static readonly string[] SystemFolders =
             ["Windows", "Program Files", "Program Files (x86)", "ProgramData", "Users"];
 
+        // Where Windows itself installs Store apps on another drive. It lets nobody change their permissions.
+        private static readonly string[] StoreFolders = ["Program Files", "WindowsApps"];
+
         public static PrivateFolders OfThisPc(IReadOnlyList<string> keep)
         {
             string system = Path.GetPathRoot(Environment.SystemDirectory)!;
@@ -64,7 +67,8 @@ namespace MiniLauncher.Services
         [
             .. Entries(systemDrive).Where(p => !SystemFolders.Contains(Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
                                                && !Contains(p, userProfile)),
-            .. otherDrives.SelectMany(d => Entries(d).Prepend(d)).Where(p => !IsGameFolder(p)),
+            .. otherDrives.SelectMany(d => Entries(d).Prepend(d))
+                .Where(p => !IsGameFolder(p) && !StoreFolders.Contains(Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)),
         ]);
 
         /// <summary>Folders that programs expect to exist, on the way to the game's own or asked for by name.</summary>

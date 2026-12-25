@@ -31,6 +31,7 @@ public sealed class ReadFenceTests : IDisposable
         Write(@"C\Program Files\app.txt");
         Write(@"C\VPN Config\vpn.txt");
         Write(@"F\Private IMG\photo.txt");
+        Write(@"F\Program Files\ModifiableWindowsApps\x.txt");
         Write(@"F\miniworddata410\copy.txt");
         if (OperatingSystem.IsWindows())
             File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Path.Combine(_game, GameLaunch.Executable));
@@ -163,6 +164,25 @@ public sealed class ReadFenceTests : IDisposable
         GameReadFence.Hide(drive);
         Assert.True(GameReadFence.IsHidden(token, drive));
         Assert.DoesNotContain(_log, l => l.Contains("could not lower"));
+    }
+
+    [Fact]
+    public void WhatIsMovedIntoAGameFolderBecomesReadableOnTheNextLaunch()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string data = At(@"C\Users\Me\AppData\Roaming\miniworddata410");
+        Assert.Equal(-1, GameReadFence.Allow(data));
+        Assert.Equal(0, GameReadFence.Allow(data));
+
+        Write(@"C\Users\Me\Documents\map\deep\a.txt");
+        Directory.Move(At(@"C\Users\Me\Documents\map"), Path.Combine(data, "map"));
+        File.Move(At(@"C\Users\Me\Documents\letter.txt"), Path.Combine(data, "letter.txt"));
+        string[] moved = [Path.Combine(data, "letter.txt"), Path.Combine(data, "map", "deep", "a.txt")];
+        using var token = FencedToken.Create(low: true, Log);
+        Assert.All(moved, f => Assert.True(GameReadFence.IsHidden(token, f)));
+        Assert.True(GameReadFence.Allow(data) > 0);
+        Assert.All(moved, f => Assert.False(GameReadFence.IsHidden(token, f)));
+        Assert.Equal(0, GameReadFence.Allow(data));
     }
 
     [Fact]

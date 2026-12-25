@@ -38,16 +38,54 @@ namespace MiniLauncher.Services
         public static void Reset(string path) => Edit(path, null, 0);
 
         /// <summary>
-        /// Gives the game one of its own folders with everything in it, now and later. Walks all files, so that one moved
-        /// in from elsewhere is readable too; call it off the UI thread.
+        /// Gives the game one of its own folders with everything in it, now and later. The first time this changes every
+        /// file in it, which can take minutes. After that it only looks for what was moved in from elsewhere, because
+        /// moving a file keeps its old permissions. Call it off the UI thread.
         /// </summary>
-        public static void Allow(string folder)
+        /// <returns>How many files and folders had to be changed one by one; -1 for the first time.</returns>
+        public static int Allow(string folder)
         {
-            var info = new DirectoryInfo(folder);
-            var security = info.GetAccessControl(AccessControlSections.Access);
-            security.SetAccessRule(new FileSystemAccessRule(GameMark, FileSystemRights.Modify | FileSystemRights.Synchronize,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            info.SetAccessControl(security);
+            if (!HasEntry(folder))
+            {
+                AllowOne(folder);
+                return -1;
+            }
+            int changed = 0;
+            var everything = new EnumerationOptions
+            {
+                RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true,
+            };
+            Parallel.ForEach(Directory.EnumerateFileSystemEntries(folder, "*", everything), path =>
+            {
+                try
+                {
+                    if (Read(path).DiscretionaryAcl is not { } acl || acl.Cast<GenericAce>().Any(NamesTheGame)) return;
+                    AllowOne(path);
+                    Interlocked.Increment(ref changed);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception) { /* gone, or in use */ }
+            });
+            return changed;
+        }
+
+        private static void AllowOne(string path)
+        {
+            const FileSystemRights rights = FileSystemRights.Modify | FileSystemRights.Synchronize;
+            if (Directory.Exists(path))
+            {
+                var info = new DirectoryInfo(path);
+                var security = info.GetAccessControl(AccessControlSections.Access);
+                security.SetAccessRule(new FileSystemAccessRule(GameMark, rights,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                info.SetAccessControl(security);
+            }
+            else
+            {
+                var info = new FileInfo(path);
+                var security = info.GetAccessControl(AccessControlSections.Access);
+                security.SetAccessRule(new FileSystemAccessRule(GameMark, rights, AccessControlType.Allow));
+                info.SetAccessControl(security);
+            }
         }
 
         /// <summary>True when the file or folder itself has an entry for the game.</summary>
@@ -102,8 +140,9 @@ namespace MiniLauncher.Services
             catch (IOException) { return false; }
         });
 
-        private static bool IsMine(GenericAce ace) =>
-            ace is CommonAce c && !ace.IsInherited && c.SecurityIdentifier == GameMark;
+        private static bool NamesTheGame(GenericAce ace) => ace is CommonAce c && c.SecurityIdentifier == GameMark;
+
+        private static bool IsMine(GenericAce ace) => NamesTheGame(ace) && !ace.IsInherited;
 
         private static void Edit(string path, AceQualifier? qualifier, int mask)
         {

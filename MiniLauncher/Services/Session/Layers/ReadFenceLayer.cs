@@ -20,7 +20,7 @@ namespace MiniLauncher.Services
         {
             if (!LockdownSettings.ReadFenceOn) return;
             _log = context.Log;
-            context.View.ShowLaunchStatus("Khóa các thư mục ngoài Mini World");
+            context.View.ShowLaunchStatus("Khóa file ngoài Mini World, lần đầu mất vài phút");
             string? problem;
             try { problem = await Task.Run(() => Raise(context)); }
             catch (Exception ex)
@@ -41,7 +41,13 @@ namespace MiniLauncher.Services
             using var token = FencedToken.Create(GameLayer.LowIntegrity, log);
 
             var own = folders.Readable();
-            foreach (string folder in own) GameReadFence.Allow(folder);
+            foreach (string folder in own)
+            {
+                var one = Stopwatch.StartNew();
+                int changed = GameReadFence.Allow(folder);
+                log.Info($"read fence: {folder} opened to the game in {one.Elapsed.TotalSeconds:0.0} s, " +
+                    (changed < 0 ? "first time" : $"{changed} items changed"));
+            }
             if (own.FirstOrDefault(f => !GameReadFence.CanRead(token, f)) is { } lost)
             {
                 log.Warn($"read fence: not used, because the game could not read its own folder {lost}");
