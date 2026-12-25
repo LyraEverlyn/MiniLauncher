@@ -8,6 +8,7 @@ AppSupportURL=https://github.com/LyraEverlyn/MiniLauncher/issues
 AppUpdatesURL=https://github.com/LyraEverlyn/MiniLauncher/releases
 DefaultDirName={autopf}\MiniLauncher
 DefaultGroupName=MiniLauncher
+LicenseFile=LICENSE
 
 SetupIconFile=MiniLauncher\Assets\Icons\icon.ico
 UninstallDisplayIcon={app}\MiniLauncher.exe
