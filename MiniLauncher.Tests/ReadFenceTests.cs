@@ -171,8 +171,9 @@ public sealed class ReadFenceTests : IDisposable
     {
         if (!OperatingSystem.IsWindows()) return;
         string data = At(@"C\Users\Me\AppData\Roaming\miniworddata410");
-        Assert.Equal(-1, GameReadFence.Allow(data));
-        Assert.Equal(0, GameReadFence.Allow(data));
+        Assert.True(GameReadFence.Allow(data));
+        Assert.False(GameReadFence.Allow(data));
+        Assert.Equal(0, GameReadFence.AllowMovedIn(data));
 
         Write(@"C\Users\Me\Documents\map\deep\a.txt");
         Directory.Move(At(@"C\Users\Me\Documents\map"), Path.Combine(data, "map"));
@@ -180,9 +181,29 @@ public sealed class ReadFenceTests : IDisposable
         string[] moved = [Path.Combine(data, "letter.txt"), Path.Combine(data, "map", "deep", "a.txt")];
         using var token = FencedToken.Create(low: true, Log);
         Assert.All(moved, f => Assert.True(GameReadFence.IsHidden(token, f)));
-        Assert.True(GameReadFence.Allow(data) > 0);
+        Assert.True(GameReadFence.AllowMovedIn(data) > 0);
         Assert.All(moved, f => Assert.False(GameReadFence.IsHidden(token, f)));
-        Assert.Equal(0, GameReadFence.Allow(data));
+        Assert.Equal(0, GameReadFence.AllowMovedIn(data));
+    }
+
+    // Changing Documents or Pictures makes Windows Defender's Controlled folder access warn the player at every launch.
+    [Fact]
+    public async Task PersonalFoldersAreClosedWithoutBeingChanged()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        bool saved = LockdownSettings.ReadFenceOn;
+        LockdownSettings.ReadFenceOn = true;
+        try
+        {
+            var context = new SessionContext(Path.Combine(_game, GameLaunch.Executable), "",
+                new LaunchOptions(true, false, true, true), new View(), Log);
+            using var layer = new ReadFenceLayer(_ => Folders());
+            await layer.StartAsync(context);
+            Assert.True(context.ReadFence);
+            Assert.DoesNotContain(Folders().Personal().Except(Folders().Landmarks()), GameReadFence.HasEntry);
+            Assert.Contains(_log, l => l.Contains("6 of 6 personal"));
+        }
+        finally { LockdownSettings.ReadFenceOn = saved; }
     }
 
     [Fact]

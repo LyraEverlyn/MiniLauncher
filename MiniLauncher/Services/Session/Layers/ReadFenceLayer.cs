@@ -14,6 +14,7 @@ namespace MiniLauncher.Services
         private readonly Func<SessionContext, PrivateFolders> _folders =
             folders ?? (context => PrivateFolders.OfThisPc([context.ExeDir, .. context.DataDirs]));
         private readonly List<string> _changed = [];
+        private readonly CancellationTokenSource _stop = new();
         private LogSink? _log;
 
         public async Task StartAsync(SessionContext context)
@@ -41,12 +42,13 @@ namespace MiniLauncher.Services
             using var token = FencedToken.Create(GameLayer.LowIntegrity, log);
 
             var own = folders.Readable();
+            var earlier = new List<string>();
             foreach (string folder in own)
             {
                 var one = Stopwatch.StartNew();
-                int changed = GameReadFence.Allow(folder);
-                log.Info($"read fence: {folder} opened to the game in {one.Elapsed.TotalSeconds:0.0} s, " +
-                    (changed < 0 ? "first time" : $"{changed} items changed"));
+                if (GameReadFence.Allow(folder))
+                    log.Info($"read fence: {folder} opened to the game for the first time, in {one.Elapsed.TotalSeconds:0.0} s");
+                else earlier.Add(folder);
             }
             if (own.FirstOrDefault(f => !GameReadFence.CanRead(token, f)) is { } lost)
             {
@@ -55,8 +57,9 @@ namespace MiniLauncher.Services
             }
             var personal = folders.Personal();
             var elsewhere = folders.Elsewhere();
-            foreach (string path in personal.Concat(elsewhere)) Change(path, GameReadFence.Hide);
-            // Replaces the entry on Local; the token keeps the game out of it.
+            // Personal folders get no entry: the token already keeps the game out, and Windows Defender's Controlled folder
+            // access shows the player a warning for every program that changes Documents or Pictures.
+            foreach (string path in elsewhere) Change(path, GameReadFence.Hide);
             foreach (string folder in folders.Landmarks()) Change(folder, GameReadFence.ShowExistence);
 
             int open = 0, visible = 0;
@@ -74,9 +77,23 @@ namespace MiniLauncher.Services
                 }
 
             context.ReadFence = true;
+            // Tens of thousands of files take half a minute to look at, so the game does not wait for it.
+            _ = Task.Run(() => FindMovedIn(earlier, log));
             log.Info($"read fence (tested in {watch.Elapsed.TotalSeconds:0.0} s): {personal.Count - open} of {personal.Count} personal files " +
                 $"and folders closed, {elsewhere.Count - visible} of {elsewhere.Count} on other drives hidden; readable: {string.Join(", ", own)}");
             return open + visible == 0 ? null : $"Còn {open + visible} mục ngoài Mini World mà game vẫn đọc được. Xem Nhật ký.";
+        }
+
+        private void FindMovedIn(List<string> folders, LogSink log)
+        {
+            try
+            {
+                foreach (string folder in folders)
+                    if (GameReadFence.AllowMovedIn(folder, _stop.Token) is > 0 and var changed)
+                        log.Info($"read fence: {changed} items moved into {folder} are now readable to the game");
+            }
+            catch (OperationCanceledException) { /* the game has exited; the next launch looks again */ }
+            catch (Exception ex) { log.Info($"read fence: the search for moved files stopped: {ex.Message}"); }
         }
 
         private void Change(string path, Action<string> change)
@@ -101,6 +118,10 @@ namespace MiniLauncher.Services
             _changed.Clear();
         }
 
-        public void Dispose() => Lift();
+        public void Dispose()
+        {
+            _stop.Cancel();
+            Lift();
+        }
     }
 }

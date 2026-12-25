@@ -39,23 +39,29 @@ namespace MiniLauncher.Services
 
         /// <summary>
         /// Gives the game one of its own folders with everything in it, now and later. The first time this changes every
-        /// file in it, which can take minutes. After that it only looks for what was moved in from elsewhere, because
-        /// moving a file keeps its old permissions. Call it off the UI thread.
+        /// file in it, which can take minutes. Call it off the UI thread.
         /// </summary>
-        /// <returns>How many files and folders had to be changed one by one; -1 for the first time.</returns>
-        public static int Allow(string folder)
+        /// <returns>False when the folder had been given to the game before.</returns>
+        public static bool Allow(string folder)
         {
-            if (!HasEntry(folder))
-            {
-                AllowOne(folder);
-                return -1;
-            }
+            if (HasEntry(folder)) return false;
+            AllowOne(folder);
+            return true;
+        }
+
+        /// <summary>
+        /// Gives the game what was moved into its folder from elsewhere, because moving a file keeps its old permissions.
+        /// Looks at every file, so it is slow in a large folder.
+        /// </summary>
+        /// <returns>How many files and folders had to be changed.</returns>
+        public static int AllowMovedIn(string folder, CancellationToken stop = default)
+        {
             int changed = 0;
             var everything = new EnumerationOptions
             {
                 RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true,
             };
-            Parallel.ForEach(Directory.EnumerateFileSystemEntries(folder, "*", everything), path =>
+            Parallel.ForEach(Directory.EnumerateFileSystemEntries(folder, "*", everything), new ParallelOptions { CancellationToken = stop }, path =>
             {
                 try
                 {
