@@ -8,14 +8,14 @@ using Microsoft.Win32.SafeHandles;
 namespace MiniLauncher.Services
 {
     /// <summary>
-    /// Closes files and folders to the game and to nothing else. Each one gets a single "deny read" entry for
-    /// <see cref="GameMark"/>, an identity that only a token made by <see cref="FencedToken"/> carries, so browsers,
-    /// Discord and every other program are not affected, even if an entry is left behind.
+    /// Permission entries for the game alone. They name <see cref="GameMark"/>, an identity that only a token made by
+    /// <see cref="FencedToken"/> carries, so browsers, Discord and every other program are not affected, even if an
+    /// entry is left behind.
     /// </summary>
     /// <remarks>
-    /// The entry is put on the top folder only. The game's token has also lost the right to skip checks on parent
-    /// folders, so Windows refuses everything below a closed folder, including files added later, without a change to
-    /// the files themselves. That is why closing even all of AppData\Local takes no time.
+    /// The token by itself already keeps the game out of the user's folder. These entries let it into its own folders,
+    /// and hide folders elsewhere that Windows opens to every user, as it does on a second drive. "Hide" is weaker than
+    /// "close": the game cannot see what is in the folder, but can still open a file whose exact path it knows.
     /// </remarks>
     public static class GameReadFence
     {
@@ -25,12 +25,33 @@ namespace MiniLauncher.Services
         // Read data / list folder, and execute / pass through folder. The bits mean the same for files and folders.
         private const int Denied = 0x01 | 0x20;
 
-        public static void Close(string path) => Edit(path, close: true);
+        // Lets Windows' own functions confirm that a folder exists, without showing what is in it.
+        private const int SeeThatItExists = 0x80 | 0x20000 | 0x100000; // read attributes, read permissions, synchronize
 
-        public static void Open(string path) => Edit(path, close: false);
+        /// <summary>Stops the game listing the folder, or reading the file.</summary>
+        public static void Hide(string path) => Edit(path, AceQualifier.AccessDenied, Denied);
 
-        /// <summary>True when the entry is on the file or folder. Says nothing about whether it works.</summary>
-        public static bool IsClosed(string path) =>
+        /// <summary>Lets the game see that the folder exists and nothing more.</summary>
+        public static void ShowExistence(string folder) => Edit(folder, AceQualifier.AccessAllowed, SeeThatItExists);
+
+        /// <summary>Takes away what <see cref="Hide"/> or <see cref="ShowExistence"/> added.</summary>
+        public static void Reset(string path) => Edit(path, null, 0);
+
+        /// <summary>
+        /// Gives the game one of its own folders with everything in it, now and later. Walks all files, so that one moved
+        /// in from elsewhere is readable too; call it off the UI thread.
+        /// </summary>
+        public static void Allow(string folder)
+        {
+            var info = new DirectoryInfo(folder);
+            var security = info.GetAccessControl(AccessControlSections.Access);
+            security.SetAccessRule(new FileSystemAccessRule(GameMark, FileSystemRights.Modify | FileSystemRights.Synchronize,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            info.SetAccessControl(security);
+        }
+
+        /// <summary>True when the file or folder itself has an entry for the game.</summary>
+        public static bool HasEntry(string path) =>
             Read(path).DiscretionaryAcl is { } acl && acl.Cast<GenericAce>().Any(IsMine);
 
         /// <summary>
@@ -40,17 +61,19 @@ namespace MiniLauncher.Services
         public static string? FindLeak(SafeAccessTokenHandle gameToken, string path)
         {
             if (!Directory.Exists(path))
-                return IsRefused(gameToken, () => File.OpenRead(path).Dispose()) ? null : "the file is not refused";
+                return IsRefused(gameToken, () => Open(path)) ? null : "the file is not refused";
 
             string? inside = null;
             try { inside = Directory.EnumerateFileSystemEntries(path).FirstOrDefault(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* closed to us as well */ }
 
             if (!IsRefused(gameToken, () => List(path))) return "the folder can be listed";
-            // Even the attributes must be out of reach: that proves that the way through the folder is closed.
-            if (inside != null && !IsRefused(gameToken, () => File.GetAttributes(inside))) return $"{inside} can be reached";
+            if (inside != null && !IsRefused(gameToken, () => Open(inside))) return $"{inside} can be opened";
             return null;
         }
+
+        /// <summary>True when the game cannot list the folder or read the file. Says nothing about what is inside.</summary>
+        public static bool IsHidden(SafeAccessTokenHandle gameToken, string path) => IsRefused(gameToken, () => Open(path));
 
         /// <summary>Whether the game can list the folder, which it needs for its own folders.</summary>
         public static bool CanRead(SafeAccessTokenHandle gameToken, string folder) => WindowsIdentity.RunImpersonated(gameToken, () =>
@@ -58,6 +81,12 @@ namespace MiniLauncher.Services
             try { List(folder); return true; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         });
+
+        private static void Open(string path)
+        {
+            if (Directory.Exists(path)) List(path);
+            else new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete).Dispose();
+        }
 
         private static void List(string folder)
         {
@@ -73,22 +102,23 @@ namespace MiniLauncher.Services
             catch (IOException) { return false; }
         });
 
-        private static bool IsMine(GenericAce ace) => ace is CommonAce c && c.SecurityIdentifier == GameMark;
+        private static bool IsMine(GenericAce ace) =>
+            ace is CommonAce c && !ace.IsInherited && c.SecurityIdentifier == GameMark;
 
-        private static void Edit(string path, bool close)
+        private static void Edit(string path, AceQualifier? qualifier, int mask)
         {
             var descriptor = Read(path);
             // No list at all means "everyone may do everything" and cannot hold an entry for the game alone.
             if (descriptor.DiscretionaryAcl is not { } acl)
             {
-                if (!close) return;
+                if (qualifier == null) return;
                 throw new IOException("the drive or folder does not support permissions");
             }
 
             bool changed = false;
             for (int i = acl.Count - 1; i >= 0; i--)
                 if (IsMine(acl[i])) { acl.RemoveAce(i); changed = true; }
-            if (close) acl.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, Denied, GameMark, false, null));
+            if (qualifier is { } kind) acl.InsertAce(0, new CommonAce(AceFlags.None, kind, mask, GameMark, false, null));
             else if (!changed) return;
 
             // Windows drops the "inherited" marking of the list unless asked to keep it.

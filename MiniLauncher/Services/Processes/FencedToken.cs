@@ -7,50 +7,33 @@ using Microsoft.Win32.SafeHandles;
 namespace MiniLauncher.Services
 {
     /// <summary>
-    /// The access token for a game that <see cref="GameReadFence"/> has to stop. Like <see cref="NormalUserToken"/> it
-    /// has no administrator rights, but it also carries <see cref="GameReadFence.GameMark"/> and has no privileges at
-    /// all, not even the one that lets every ordinary program skip the checks on parent folders.
+    /// The access token for a game that may not read the user's files. Like <see cref="NormalUserToken"/> it has no
+    /// administrator rights, but it also cannot use what is open to the user alone, only what is open to every user of
+    /// the PC or to <see cref="GameReadFence.GameMark"/>.
     /// </summary>
     /// <remarks>
-    /// Windows has no call to add an identity to a token. It does check a "restricted" token twice, once as the user and
-    /// once as a second list of identities, and both must be allowed. The second list here is everything the user is,
-    /// plus the mark. So the game can reach just what it could before, except where the mark is denied.
+    /// Windows checks a "restricted" token twice, once as the user and once with a second list of identities, and both
+    /// must be allowed. Windows gives the user's folder to that user and nobody else, so leaving the user out of the
+    /// second list closes the whole folder, including files added later, without a change to any of them. The mark is
+    /// in the list so that the game's own folders can be opened again. Web browsers confine their pages the same way.
     /// </remarks>
     internal static class FencedToken
     {
-        public static SafeAccessTokenHandle Create(bool low, LogSink log, int variant = -1)
+        public static SafeAccessTokenHandle Create(bool low, LogSink log)
         {
             if (!OpenProcessToken(GetCurrentProcess(), TokenAllAccess, out var own)) throw new Win32Exception();
             using (own)
             {
                 var user = WindowsIdentity.GetCurrent().User!;
-                byte[] privileges = Query(own, TokenPrivileges);
-                if (variant < 0) variant = Variant;
-                bool keepTraverse = true, restrict = true;
-                SecurityIdentifier logon = EnabledGroups(own).FirstOrDefault(g => g.Value.StartsWith("S-1-5-5-")) ?? new("S-1-1-0");
-                SecurityIdentifier[] identities = variant switch
-                {
-                    0 => [.. EnabledGroups(own), user, GameReadFence.GameMark],
-                    1 => [.. EnabledGroups(own).Where(g => g.Value != "S-1-5-11"), new("S-1-5-12"), GameReadFence.GameMark],
-                    2 => [new("S-1-1-0"), logon, new("S-1-5-12"), new("S-1-15-2-1"), new("S-1-15-2-2"), GameReadFence.GameMark],
-                    _ => [new("S-1-1-0"), logon, new("S-1-5-12"), GameReadFence.GameMark],
-                };
-                identities = identities.Distinct().ToArray();
+                // Everything the user is except the user. "Authenticated Users" goes too: it is the user by another name.
+                var identities = EnabledGroups(own).Where(g => !g.IsWellKnown(WellKnownSidType.AuthenticatedUserSid))
+                    .Append(new(WellKnownSidType.RestrictedCodeSid, null)).Append(GameReadFence.GameMark).Distinct().ToArray();
 
                 using var disabled = new SidList(AdministratorGroups);
                 using var second = new SidList(identities);
-                // TOKEN_PRIVILEGES is a count followed by the array the call wants.
-                var pinned = GCHandle.Alloc(privileges, GCHandleType.Pinned);
-                SafeAccessTokenHandle token;
-                try
-                {
-                    if (!CreateRestrictedToken(own, keepTraverse ? 1u : 0u, disabled.Count, disabled.Pointer,
-                            keepTraverse ? 0u : BitConverter.ToUInt32(privileges), pinned.AddrOfPinnedObject() + 4,
-                            restrict ? second.Count : 0u, second.Pointer, out token))
-                        throw new Win32Exception();
-                }
-                finally { pinned.Free(); }
-
+                if (!CreateRestrictedToken(own, DisableMaxPrivilege, disabled.Count, disabled.Pointer, 0, IntPtr.Zero,
+                        second.Count, second.Pointer, out var token))
+                    throw new Win32Exception();
                 try
                 {
                     SetOwnerAndDefaults(token, user);
@@ -65,7 +48,6 @@ namespace MiniLauncher.Services
             }
         }
 
-        public static int Variant = 0;
         private static readonly SecurityIdentifier[] AdministratorGroups =
         [
             new(WellKnownSidType.BuiltinAdministratorsSid, null),
@@ -75,7 +57,7 @@ namespace MiniLauncher.Services
         ];
 
         // An administrator's token makes the Administrators group the owner of everything it creates and leaves the
-        // user out of the default permissions. Without that group the game could not open its own objects.
+        // user out of the default permissions. The game needs both itself and the mark to open its own objects.
         private static void SetOwnerAndDefaults(SafeAccessTokenHandle token, SecurityIdentifier user)
         {
             byte[] sid = new byte[user.BinaryLength];
@@ -167,7 +149,8 @@ namespace MiniLauncher.Services
         }
 
         private const uint TokenAllAccess = 0xF01FF;
-        private const int TokenGroups = 2, TokenPrivileges = 3, TokenOwner = 4, TokenDefaultDacl = 6;
+        private const uint DisableMaxPrivilege = 1; // all but the one every program needs to open devices
+        private const int TokenGroups = 2, TokenOwner = 4, TokenDefaultDacl = 6;
 
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetCurrentProcess();

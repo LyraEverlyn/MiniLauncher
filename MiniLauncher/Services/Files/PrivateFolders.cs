@@ -47,23 +47,32 @@ namespace MiniLauncher.Services
             [.. Entries(roaming).Where(IsGameFolder).Where(Directory.Exists)
                 .Concat(keep.Where(Directory.Exists)).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-        /// <summary>The topmost private files and folders that exist now.</summary>
-        public IReadOnlyList<string> Find()
-        {
-            string appData = Path.GetDirectoryName(roaming)!;
-            IEnumerable<string> found =
-            [
-                local, // first: it is the one that must never be missing
-                .. Entries(appData).Where(p => !Same(p, roaming)),
-                .. Entries(roaming).Where(p => !IsGameFolder(p)),
-                .. Entries(userProfile).Where(p => !Contains(p, roaming)),
-                .. Entries(systemDrive).Where(p => !SystemFolders.Contains(Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
-                                                   && !Contains(p, userProfile)),
-                .. otherDrives.SelectMany(Entries).Where(p => !IsGameFolder(p)),
-            ];
-            return [.. found.Where(p => !keep.Any(k => Contains(p, k)))
-                            .Distinct(StringComparer.OrdinalIgnoreCase)];
-        }
+        /// <summary>
+        /// The topmost private files and folders in the user's own folder. AppData itself is not listed, only what is
+        /// in it, because the game has to get through.
+        /// </summary>
+        public IReadOnlyList<string> Personal() => Private(
+        [
+            local, // first: it is the one that must never be missing
+            .. Entries(Path.GetDirectoryName(roaming)!).Where(p => !Same(p, roaming)),
+            .. Entries(roaming).Where(p => !IsGameFolder(p)),
+            .. Entries(userProfile).Where(p => !Contains(p, roaming)),
+        ]);
+
+        /// <summary>The same for the rest of the PC: other drives, and what is not Windows' own on the system drive.</summary>
+        public IReadOnlyList<string> Elsewhere() => Private(
+        [
+            .. Entries(systemDrive).Where(p => !SystemFolders.Contains(Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+                                               && !Contains(p, userProfile)),
+            .. otherDrives.SelectMany(d => Entries(d).Prepend(d)).Where(p => !IsGameFolder(p)),
+        ]);
+
+        /// <summary>Folders that programs expect to exist, on the way to the game's own or asked for by name.</summary>
+        public IReadOnlyList<string> Landmarks() =>
+            [.. new[] { userProfile, Path.GetDirectoryName(roaming)!, roaming, local }.Where(Directory.Exists)];
+
+        private IReadOnlyList<string> Private(IEnumerable<string> found) =>
+            [.. found.Where(p => otherDrives.Contains(p) || !keep.Any(k => Contains(p, k))).Distinct(StringComparer.OrdinalIgnoreCase)];
 
         // Leaves out what Windows manages itself (recycle bin, page file, the registry hives) and links, whose
         // target is what counts and is reached through its real path.

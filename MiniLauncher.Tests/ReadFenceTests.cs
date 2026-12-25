@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using MiniLauncher.Services;
@@ -62,17 +61,17 @@ public sealed class ReadFenceTests : IDisposable
     private PrivateFolders Folders() => new(At(@"C\Users\Me"), At(@"C\Users\Me\AppData\Roaming"),
         At(@"C\Users\Me\AppData\Local"), At("C"), [At("F")], [_game]);
 
-    private static readonly string[] Private =
+    private static readonly string[] Personal =
     [
         @"C\Users\Me\AppData\Local", @"C\Users\Me\AppData\LocalLow", @"C\Users\Me\AppData\Roaming\discord",
-        @"C\Users\Me\AppData\Roaming\loose.txt", @"C\Users\Me\Documents", @"C\Users\Me\.ssh", @"C\VPN Config",
-        @"F\Private IMG",
+        @"C\Users\Me\AppData\Roaming\loose.txt", @"C\Users\Me\Documents", @"C\Users\Me\.ssh",
     ];
 
     [Fact]
     public void EverythingButMiniWorldAndWindowsIsPrivate()
     {
-        Assert.Equal(Private.Select(At).Order(), Folders().Find().Order());
+        Assert.Equal(Personal.Select(At).Order(), Folders().Personal().Order());
+        Assert.Equal(new[] { At("F"), At(@"C\VPN Config"), At(@"F\Private IMG") }.Order(), Folders().Elsewhere().Order());
         Assert.Equal(new[] { "miniworddata410", "miniworldOverseasgame", "miniworldgameguan110" }.Order(),
             Folders().Readable().Select(Path.GetFileName).Order());
     }
@@ -82,117 +81,111 @@ public sealed class ReadFenceTests : IDisposable
     {
         var folders = new PrivateFolders(At(@"C\Users\Me"), At(@"C\Users\Me\AppData\Roaming"),
             At(@"C\Users\Me\AppData\Local"), At("C"), [At("F")], [At(@"F\Private IMG\Game")]);
-        Assert.DoesNotContain(At(@"F\Private IMG"), folders.Find());
-        Assert.Contains(At(@"C\Users\Me\Documents"), folders.Find());
+        Assert.DoesNotContain(At(@"F\Private IMG"), folders.Elsewhere());
+        Assert.Contains(At(@"C\Users\Me\Documents"), folders.Personal());
     }
 
-    /// <summary>Runs the game, which tries to read each file and writes the names of those it could.</summary>
-    private async Task<string[]> FilesTheGameReads(bool low)
+    /// <summary>Runs a session in which the game tries each file by its full path; returns those it could read.</summary>
+    private async Task<string[]> FilesTheGameReads(bool on, View view)
     {
-        IntegrityLabeler.Set(_game, "(OI)(CI)L", Log); // so that a Low game can write its answer
-        string[] files = Directory.GetFiles(_root, "*", SearchOption.AllDirectories)
-            .Where(f => !f.StartsWith(_game, StringComparison.OrdinalIgnoreCase)).ToArray();
-        string script = Path.Combine(_game, "try.cmd"), answer = Path.Combine(_game, "answer.txt");
-        File.WriteAllLines(script, files.Select(f => $"@type \"{f}\" >nul 2>>errors.txt && echo {f}>>answer.txt")
-            .Append("@echo done>>answer.txt"));
-        File.Delete(answer);
-        using var guard = GameGuard.Start(Path.Combine(_game, GameLaunch.Executable), $"/d /c \"{script}\"", strict: true, Log,
-            deElevate: true, lowIntegrity: low, fenced: true);
-        await guard.Completion.WaitAsync(TimeSpan.FromSeconds(60));
-        string errors = Path.Combine(_game, "errors.txt");
-        if (File.Exists(errors)) _output.WriteLine("DIAG errors " + File.ReadAllText(errors));
-        string[] lines = File.ReadAllLines(answer);
-        Assert.Equal("done", lines[^1]);
-        return [.. lines[..^1].Select(l => Path.GetRelativePath(_root, l)).Order()];
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)] // the fence must not lean on Low integrity
-    public async Task TheGameReadsOnlyItsOwnFoldersAndEveryoneElseReadsAll(bool low)
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        int all = Directory.GetFiles(_root, "*.*", SearchOption.AllDirectories).Length;
-        string[] before = await FilesTheGameReads(low);
-        Assert.Contains(@"C\Users\Me\AppData\Roaming\discord\deep\er\token.txt", before); // the hole is real
-
-        foreach (string path in Folders().Find()) GameReadFence.Close(path);
-        Write(@"C\Users\Me\Documents\added later.txt");
-        Assert.Equal(new[]
+        bool saved = LockdownSettings.ReadFenceOn;
+        LockdownSettings.ReadFenceOn = on;
+        try
         {
-            @"C\Program Files\app.txt", @"C\Users\Me\AppData\Roaming\miniworddata410\save.txt",
-            @"C\Users\Me\AppData\Roaming\miniworldgameguan110\a.txt", @"C\Windows\win.ini", @"F\miniworddata410\copy.txt",
-        }.Order(), await FilesTheGameReads(low));
-
-        // This process stands for the browser: same user, no mark.
-        Assert.Equal("content", File.ReadAllText(At(@"C\Users\Me\AppData\Local\Google\Chrome\Login Data")));
-        Assert.True(Directory.GetFiles(_root, "*", SearchOption.AllDirectories).Length > all);
-
-        foreach (string path in Folders().Find()) GameReadFence.Open(path);
-        Assert.Equal(before.Append(@"C\Users\Me\Documents\added later.txt").Order(), await FilesTheGameReads(low));
+            IntegrityLabeler.Set(_game, "(OI)(CI)L", Log); // so that the Low game can write its answer
+            string[] files = Directory.GetFiles(_root, "*", SearchOption.AllDirectories)
+                .Where(f => !f.StartsWith(_game, StringComparison.OrdinalIgnoreCase)).ToArray();
+            string script = Path.Combine(_game, "try.cmd"), answer = Path.Combine(_game, "answer.txt");
+            File.WriteAllLines(script, files.Select(f => $"@type \"{f}\" >nul 2>nul && echo {f}>>answer.txt")
+                .Append("@echo done>>answer.txt"));
+            File.Delete(answer);
+            var context = new SessionContext(Path.Combine(_game, GameLaunch.Executable), $"/d /c \"{script}\"",
+                new LaunchOptions(Strict: true, NetFilter: false, KillSwitch: true, BlockTelemetry: true), view, Log);
+            await new GameSession([new ReadFenceLayer(_ => Folders()), new GameLayer((_, _) => { })])
+                .RunAsync(context).WaitAsync(TimeSpan.FromSeconds(60));
+            string[] lines = File.ReadAllLines(answer);
+            Assert.Equal("done", lines[^1]);
+            return [.. lines[..^1].Select(l => Path.GetRelativePath(_root, l)).Order()];
+        }
+        finally { LockdownSettings.ReadFenceOn = saved; }
     }
 
     [Fact]
-    public void ClosingAndOpeningLeavesThePermissionsAsTheyWere()
+    public async Task TheGameReadsOnlyItsOwnFoldersAndEveryoneElseReadsAll()
     {
         if (!OperatingSystem.IsWindows()) return;
+        string[] all = [.. Directory.GetFiles(_root, "*", SearchOption.AllDirectories)
+            .Where(f => !f.StartsWith(_game)).Select(f => Path.GetRelativePath(_root, f)).Order()];
+        // Real Windows folders are open to every user, unlike the made-up ones in this test's folder.
+        foreach (string folder in new[] { @"C\Windows", @"C\Program Files" }) OpenToEveryUser(At(folder));
+
+        var view = new View();
+        Assert.Equal(all, await FilesTheGameReads(on: false, view)); // the hole is real
+        Assert.DoesNotContain(_log, l => l.Contains("read fence"));
+
+        Assert.Equal(new[]
+        {
+            @"C\Program Files\app.txt", @"C\Users\Me\AppData\Roaming\miniworddata410\save.txt",
+            @"C\Users\Me\AppData\Roaming\miniworldgameguan110\a.txt", @"C\Windows\win.ini",
+        }.Order(), await FilesTheGameReads(on: true, view));
+        Assert.Contains(_log, l => l.Contains("6 of 6 personal") && l.Contains("3 of 3 on other drives hidden"));
+        Assert.Empty(view.Warnings);
+        Assert.DoesNotContain(Folders().Personal().Concat(Folders().Elsewhere()).Concat(Folders().Landmarks()), GameReadFence.HasEntry);
+
+        // This process stands for the browser: same user, no mark. And the switch can be turned off again.
+        Assert.Equal("content", File.ReadAllText(At(@"C\Users\Me\AppData\Local\Google\Chrome\Login Data")));
+        Assert.Equal(all, await FilesTheGameReads(on: false, view));
+    }
+
+    private static void OpenToEveryUser(string folder)
+    {
+        var info = new DirectoryInfo(folder);
+        var security = info.GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+            FileSystemRights.ReadAndExecute, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None, AccessControlType.Allow));
+        info.SetAccessControl(security);
+    }
+
+    [Fact]
+    public void AFolderOpenToEveryUserIsReportedAndOneOnAnotherDriveIsHidden()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var token = FencedToken.Create(low: true, Log);
+        string shared = At(@"C\Users\Me\Documents"), drive = At(@"F\Private IMG");
+        Assert.Null(GameReadFence.FindLeak(token, shared));
+        OpenToEveryUser(shared);
+        OpenToEveryUser(drive);
+        Assert.Equal("the folder can be listed", GameReadFence.FindLeak(token, shared));
+        GameReadFence.Hide(shared);
+        Assert.Contains("letter.txt can be opened", GameReadFence.FindLeak(token, shared)); // hidden is not closed
+        Assert.False(GameReadFence.IsHidden(token, drive));
+        GameReadFence.Hide(drive);
+        Assert.True(GameReadFence.IsHidden(token, drive));
+        Assert.DoesNotContain(_log, l => l.Contains("could not lower"));
+    }
+
+    [Fact]
+    public void HidingAndResettingLeavesThePermissionsAsTheyWere()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string letter = At(@"C\Users\Me\Documents\letter.txt");
         foreach (string path in new[] { At(@"C\Users\Me\Documents"), At(@"C\Users\Me\AppData\Roaming\loose.txt") })
         {
-            string before = Permissions(path), child = Permissions(At(@"C\Users\Me\Documents\letter.txt"));
-            GameReadFence.Close(path);
-            GameReadFence.Close(path); // twice must not add a second entry
-            Assert.True(GameReadFence.IsClosed(path));
-            Assert.Equal(child, Permissions(At(@"C\Users\Me\Documents\letter.txt")));
-            GameReadFence.Open(path);
-            Assert.False(GameReadFence.IsClosed(path));
+            string before = Permissions(path), child = Permissions(letter);
+            GameReadFence.Hide(path);
+            string once = Permissions(path);
+            GameReadFence.Hide(path);
+            Assert.Equal(once, Permissions(path));
+            Assert.True(GameReadFence.HasEntry(path));
+            Assert.Equal(child, Permissions(letter));
+            GameReadFence.Reset(path);
+            Assert.False(GameReadFence.HasEntry(path));
             Assert.Equal(before, Permissions(path));
         }
 
         static string Permissions(string path) =>
             new FileSecurity(path, AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access);
-    }
-
-    [Fact]
-    public void TheCheckSeesBothAClosedAndAnOpenFolder()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        using var token = FencedToken.Create(low: true, Log);
-        string documents = At(@"C\Users\Me\Documents"), file = At(@"C\Users\Me\AppData\Roaming\loose.txt");
-        Assert.NotNull(GameReadFence.FindLeak(token, documents));
-        Assert.NotNull(GameReadFence.FindLeak(token, file));
-        GameReadFence.Close(documents);
-        GameReadFence.Close(file);
-        Assert.Null(GameReadFence.FindLeak(token, documents));
-        Assert.Null(GameReadFence.FindLeak(token, file));
-        Assert.True(GameReadFence.CanRead(token, _game));
-        Assert.DoesNotContain(_log, l => l.Contains("could not lower"));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ASessionClosesTheFoldersForTheGameAndOpensThemAfterwards(bool on)
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        bool saved = LockdownSettings.ReadFenceOn;
-        LockdownSettings.ReadFenceOn = on;
-        try
-        {
-            IntegrityLabeler.Set(_game, "(OI)(CI)L", Log);
-            string token = At(@"C\Users\Me\AppData\Roaming\discord\deep\er\token.txt");
-            var view = new View();
-            var context = new SessionContext(Path.Combine(_game, GameLaunch.Executable),
-                $"/d /c \"type \"{token}\" > stolen.txt\"",
-                new LaunchOptions(Strict: true, NetFilter: false, KillSwitch: true, BlockTelemetry: true), view, Log);
-            await new GameSession([new ReadFenceLayer(_ => Folders()), new GameLayer((_, _) => { })])
-                .RunAsync(context).WaitAsync(TimeSpan.FromSeconds(60));
-
-            Assert.Equal(on ? "" : "content", File.ReadAllText(Path.Combine(_game, "stolen.txt")).Trim());
-            Assert.Empty(view.Warnings);
-            Assert.Equal(on, _log.Any(l => l.Contains($"refused the game {Private.Length} of {Private.Length}")));
-            Assert.DoesNotContain(Folders().Find(), GameReadFence.IsClosed);
-        }
-        finally { LockdownSettings.ReadFenceOn = saved; }
     }
 
     [Fact]
@@ -203,7 +196,7 @@ public sealed class ReadFenceTests : IDisposable
         LockdownSettings.ReadFenceOn = true;
         try
         {
-            GameReadFence.Close(_game);
+            GameReadFence.Hide(_game); // stays in force next to the permission the layer adds
             var view = new View();
             var context = new SessionContext(Path.Combine(_game, GameLaunch.Executable), "",
                 new LaunchOptions(true, false, true, true), view, Log);
@@ -211,106 +204,44 @@ public sealed class ReadFenceTests : IDisposable
             await layer.StartAsync(context);
             Assert.False(context.ReadFence);
             Assert.Single(view.Warnings);
-            Assert.DoesNotContain(Folders().Find(), GameReadFence.IsClosed);
+            Assert.DoesNotContain(Folders().Personal(), GameReadFence.HasEntry);
         }
         finally { LockdownSettings.ReadFenceOn = saved; }
     }
 
-    // On the real PC of whoever runs the tests: ordinary programs must start and work with the fenced token.
-    [Theory]
-    [InlineData(@"WindowsPowerShell\v1.0\powershell.exe", "-NoProfile -Command \"Add-Type -AssemblyName System.Windows.Forms; " +
-        "$f = New-Object Windows.Forms.Form; $f.Show(); $f.Close(); " +
-        "$null = [Security.Cryptography.RandomNumberGenerator]::Create().GetHashCode(); " +
-        "$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); " +
-        "$c = [Net.Sockets.TcpClient]::new('127.0.0.1', $l.LocalEndpoint.Port); if (-not $c.Connected) { exit 5 }; " +
-        "Set-Content ok.txt ok\"")]
-    public async Task WindowsSocketsAndMutexesStillWork(string program, string arguments)
+    // What a game needs from Windows, tried from a process that has the fenced token.
+    [Fact]
+    public async Task WindowsItselfStillWorksForTheGame()
     {
         if (!OperatingSystem.IsWindows()) return;
         IntegrityLabeler.Set(_game, "(OI)(CI)L", Log);
-        string exe = Path.Combine(Environment.SystemDirectory, program);
-        var watch = Stopwatch.StartNew();
-        // cmd, as the game, starts it, so that its answer lands in the game folder.
-        using var guard = GameGuard.Start(Path.Combine(_game, GameLaunch.Executable), $"/d /s /c \"\"{exe}\" {arguments} > out.txt 2>&1\"",
-            strict: false, Log, extraAllowed: [exe], deElevate: true, lowIntegrity: true, fenced: true);
-        await guard.Completion.WaitAsync(TimeSpan.FromSeconds(90));
-        _output.WriteLine($"{watch.Elapsed}: {File.ReadAllText(Path.Combine(_game, "out.txt"))}");
-        Assert.True(File.Exists(Path.Combine(_game, "ok.txt")));
-    }
-
-    private void Icacls(string args)
-    {
-        using var p = Process.Start(new ProcessStartInfo("icacls", args) { RedirectStandardOutput = true, RedirectStandardError = true })!;
-        _output.WriteLine("DIAG icacls " + p.StandardOutput.ReadToEnd().Replace("\r\n", "\r\nDIAG   ") + p.StandardError.ReadToEnd());
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public async Task Diag(int variant)
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        Icacls($"\"{_game}\" /grant *{GameReadFence.GameMark}:(OI)(CI)M");
-        if (variant == 0) { Icacls(@"D:\"); Icacls(@"C:\"); Icacls(@"C:\ProgramData"); Icacls(@"C:\Windows\System32\d3d9.dll"); }
-        using (var t = FencedToken.Create(true, Log, variant))
-        {
-            void Try(string what, Action a)
-            {
-                string r = "ok";
-                try { WindowsIdentity.RunImpersonated(t, a); } catch (Exception e) { r = e.GetType().Name + " " + e.Message; }
-                Log(LogKind.Protection, $"DIAG {variant} {what}: {r}");
-            }
-            Try("nul", () => new FileStream("\\\\.\\NUL", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite).Dispose());
-            Try("own folder", () => Directory.GetFiles(_game));
-            Try("PRIVATE local", () => Directory.GetFiles(At(@"C\Users\Me\AppData\Local")));
-            Try("PRIVATE file", () => File.ReadAllText(At(@"C\Users\Me\.ssh\id_rsa")));
-            Try("PRIVATE D:", () => Directory.GetFileSystemEntries(@"D:\"));
-            Try("PRIVATE D: file", () => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MiniLauncher.Tests.deps.json")));
-            Try("programdata", () => Directory.GetFileSystemEntries(@"C:\ProgramData"));
-            Try("program files", () => Directory.GetFileSystemEntries(@"C:\Program Files"));
-            Try("hosts", () => File.ReadAllText(@"C:\Windows\System32\drivers\etc\hosts"));
-            int bad = 0, n = 0; string first = "";
-            WindowsIdentity.RunImpersonated(t, () =>
-            {
-                foreach (string f in Directory.GetFiles(@"C:\Windows\System32", "*.dll").Concat(Directory.GetFiles(@"C:\Windows\Fonts")))
-                { n++; try { File.OpenRead(f).Dispose(); } catch { bad++; first = f; } }
-            });
-            Log(LogKind.Protection, $"DIAG {variant} system files unreadable {bad}/{n} {first}");
-            Try("mutex", () => new Mutex(false, "Local\\x" + Guid.NewGuid()).Dispose());
-            Try("hkcu", () => Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")!.Dispose());
-            Try("hklm", () => Microsoft.Win32.Registry.LocalMachine.OpenSubKey("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion")!.Dispose());
-            Try("pipe", () => new System.IO.Pipes.NamedPipeServerStream("x" + Guid.NewGuid()).Dispose());
-        }
-        IntegrityLabeler.Set(_game, "(OI)(CI)L", Log);
+        GameReadFence.Allow(_game);
         File.WriteAllText(Path.Combine(_game, "t.ps1"), """
             function T($n, $b) { try { $r = & $b; "$n ok $r" } catch { "$n FAIL $($_.Exception.Message)" } }
+            T nul { [IO.File]::Exists('nul'); cmd /c 'echo x>nul' }
+            T pipe { (New-Object IO.Pipes.NamedPipeServerStream ([guid]::NewGuid().ToString())).Dispose() }
+            T mutex { (New-Object Threading.Mutex $false, 'Local\fence-test').Dispose() }
+            T socket { $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start()
+                       (New-Object Net.Sockets.TcpClient '127.0.0.1', $l.LocalEndpoint.Port).Connected }
             T dns { [Net.Dns]::GetHostAddresses('github.com').Count }
-            T https { (New-Object Net.WebClient).DownloadString('https://api.github.com/zen'.Replace('api.','raw.').Replace('/zen','/')).Length }
-            T forms { Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Show(); $f.Close() }
+            T https { [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+                      (New-Object Net.WebClient).DownloadString('https://github.com/robots.txt').Length -gt 0 }
+            T window { Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Show(); $f.Close() }
             T font { (New-Object Drawing.Font 'Arial', 12).Name }
-            T wmi { (Get-WmiObject Win32_OperatingSystem).Caption }
-            T crypto { [Security.Cryptography.SHA256]::Create().ComputeHash([byte[]](1,2)).Length }
-            T rsa { (New-Object Security.Cryptography.RSACryptoServiceProvider 1024).KeySize }
-            T appdata { [Environment]::GetFolderPath('ApplicationData') }
-            T local { [Environment]::GetFolderPath('LocalApplicationData') }
-            T write { Set-Content ok.txt ok }
+            T crypto { [Security.Cryptography.SHA256]::Create().ComputeHash([byte[]](1, 2)).Length }
+            T registry { (Get-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings').ValueCount -ge 0 }
+            T write { Set-Content made.txt ok; Get-Content made.txt }
             """);
-        string ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-        FencedToken.Variant = variant;
-        try
-        {
-            var w = Stopwatch.StartNew();
-            using var guard = GameGuard.Start(Path.Combine(_game, GameLaunch.Executable),
-                $"/d /s /c \"\"{ps}\" -NoProfile -ExecutionPolicy Bypass -File t.ps1 > out.txt 2>&1\"",
-                strict: false, Log, extraAllowed: [ps], deElevate: true, lowIntegrity: true, fenced: true);
-            await guard.Completion.WaitAsync(TimeSpan.FromSeconds(60));
-            foreach (string l in File.ReadAllLines(Path.Combine(_game, "out.txt"))) _output.WriteLine($"DIAG {variant} process {l}");
-            _output.WriteLine($"DIAG {variant} took {w.Elapsed}");
-        }
-        catch (Exception e) { _output.WriteLine($"DIAG {variant} process died {e}"); }
-        finally { FencedToken.Variant = 0; }
+        string shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        using var guard = GameGuard.Start(Path.Combine(_game, GameLaunch.Executable),
+            $"/d /s /c \"\"{shell}\" -NoProfile -ExecutionPolicy Bypass -File t.ps1 > out.txt 2>&1\"",
+            strict: false, Log, extraAllowed: [shell, cmd], deElevate: true, lowIntegrity: true, fenced: true);
+        await guard.Completion.WaitAsync(TimeSpan.FromSeconds(90));
+        string answer = File.ReadAllText(Path.Combine(_game, "out.txt"));
+        _output.WriteLine(answer);
+        Assert.DoesNotContain("FAIL", answer);
+        Assert.Equal(11, answer.Split('\n').Count(l => l.Contains(" ok")));
     }
 
     private sealed class View : ISessionView
