@@ -75,9 +75,12 @@ namespace MiniLauncher.Services
         /// admin over the whole PC. When true, the game is started with a SAFER "normal user" token (admin group
         /// removed, medium integrity), matching the privilege it had before the launcher became elevated.
         /// </param>
+        /// <param name="fenced">
+        /// With <paramref name="deElevate"/>: use a <see cref="FencedToken"/>, which <see cref="GameReadFence"/> stops.
+        /// </param>
         public static GameGuard Start(string exePath, string arguments, bool strict, LogSink log,
             bool killOnForeign = false, IEnumerable<string>? extraAllowed = null, bool deElevate = false,
-            bool lowIntegrity = false)
+            bool lowIntegrity = false, bool fenced = false)
         {
             var guard = new GameGuard(log, killOnForeign);
             try
@@ -90,7 +93,7 @@ namespace MiniLauncher.Services
                         guard._allowed.Add(Path.GetFullPath(path));
                 guard.LockGameExecutables(gameDir);
                 guard.CreateJob();
-                guard.CreateGameProcess(exePath, arguments, gameDir, strict, deElevate, lowIntegrity);
+                guard.CreateGameProcess(exePath, arguments, gameDir, strict, deElevate, lowIntegrity, fenced);
                 new Thread(guard.Watch)
                 {
                     IsBackground = true,
@@ -141,7 +144,7 @@ namespace MiniLauncher.Services
         }
 
         private void CreateGameProcess(string exePath, string arguments, string gameDir, bool strict, bool deElevate,
-            bool lowIntegrity)
+            bool lowIntegrity, bool fenced)
         {
             int count = strict ? 3 : 2;
             nuint size = 0;
@@ -177,15 +180,13 @@ namespace MiniLauncher.Services
                     // Launch the game WITHOUT the launcher's admin rights, using a SAFER "normal user" token
                     // (admin group removed, medium integrity). The job/mitigation/child-policy attribute list
                     // still applies, so the guard keeps working.
-                    IntPtr token = NormalUserToken.Create(lowIntegrity, _log);
-                    try
-                    {
-                        if (!CreateProcessAsUserW(token, exePath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
-                                EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out process))
-                            throw new Win32Exception();
-                        _log.Info($"Game started without admin rights (normal-user token, {(lowIntegrity ? "Low" : "Medium")} integrity)");
-                    }
-                    finally { CloseHandle(token); }
+                    using var token = fenced
+                        ? FencedToken.Create(lowIntegrity, _log)
+                        : new SafeAccessTokenHandle(NormalUserToken.Create(lowIntegrity, _log));
+                    if (!CreateProcessAsUserW(token.DangerousGetHandle(), exePath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
+                            EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out process))
+                        throw new Win32Exception();
+                    _log.Info($"Game started without admin rights ({(fenced ? "fenced" : "normal-user")} token, {(lowIntegrity ? "Low" : "Medium")} integrity)");
                 }
                 else if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
                         EXTENDED_STARTUPINFO_PRESENT, IntPtr.Zero, gameDir, ref startup, out process))

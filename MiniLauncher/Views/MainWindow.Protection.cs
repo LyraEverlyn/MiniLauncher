@@ -20,6 +20,7 @@ namespace MiniLauncher.Views
             InviteBlockCheckBox.IsChecked = LockdownSettings.InviteBlockOn;
             FriendListCheckBox.IsChecked = LockdownSettings.FriendListOn;
             LoadGuardCheckBox.IsChecked = LockdownSettings.LoadGuardOn;
+            ReadFenceCheckBox.IsChecked = LockdownSettings.ReadFenceOn;
             ReadBlockCheckBox.IsChecked = SensitiveFolderGuard.HasBlocks();
             RefreshProtection();
         }
@@ -30,6 +31,7 @@ namespace MiniLauncher.Views
             if (sender == OfficialOnlyCheckBox) LockdownSettings.OfficialOnlyOn = OfficialOnlyCheckBox.IsChecked == true;
             else if (sender == InviteBlockCheckBox) LockdownSettings.InviteBlockOn = InviteBlockCheckBox.IsChecked == true;
             else if (sender == FriendListCheckBox) LockdownSettings.FriendListOn = FriendListCheckBox.IsChecked == true;
+            else if (sender == ReadFenceCheckBox) LockdownSettings.ReadFenceOn = ReadFenceCheckBox.IsChecked == true;
             else if (sender == LoadGuardCheckBox) LockdownSettings.LoadGuardOn = LoadGuardCheckBox.IsChecked == true;
             RefreshProtection();
         }
@@ -89,7 +91,7 @@ namespace MiniLauncher.Views
             CheckBox[] layers =
             [
                 NetFilterCheckBox, OfficialOnlyCheckBox, TelemetryBlockCheckBox,
-                StrictGuardCheckBox, KillSwitchCheckBox, ReadBlockCheckBox, InviteBlockCheckBox,
+                StrictGuardCheckBox, KillSwitchCheckBox, ReadBlockCheckBox, ReadFenceCheckBox, InviteBlockCheckBox,
             ];
             var off = layers.Where(l => !(l.IsEnabled && l.IsChecked == true)).ToList();
             int on = layers.Length - off.Count;

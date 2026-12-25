@@ -46,6 +46,16 @@ namespace MiniLauncher.Services
         }
 
         /// <summary>
+        /// Whether the game may read only the Mini World folders. Off unless turned on, until it has proven itself in
+        /// the real game.
+        /// </summary>
+        public static bool ReadFenceOn
+        {
+            get => Get("read_fence.on");
+            set => Set("read_fence.on", value);
+        }
+
+        /// <summary>
         /// Whether the friend list still loads while the invite channel is refused. On unless turned off.
         /// </summary>
         public static bool FriendListOn
