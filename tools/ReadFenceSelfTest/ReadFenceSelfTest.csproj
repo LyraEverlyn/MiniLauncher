@@ -5,8 +5,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>UiSnapshot</AssemblyName>
-    <RootNamespace>MiniLauncher.UiSnapshot</RootNamespace>
+    <AssemblyName>ReadFenceSelfTest</AssemblyName>
+    <RootNamespace>MiniLauncher.ReadFenceSelfTest</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
