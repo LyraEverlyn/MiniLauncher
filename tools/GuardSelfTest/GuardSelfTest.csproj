@@ -13,6 +13,8 @@
     <Compile Include="..\..\MiniLauncher\Services\Processes\GameGuard.cs" Link="GameGuard.cs" />
     <Compile Include="..\..\MiniLauncher\Services\Processes\GameGuard.Native.cs" Link="GameGuard.Native.cs" />
     <Compile Include="..\..\MiniLauncher\Services\Processes\NormalUserToken.cs" Link="NormalUserToken.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\Processes\FencedToken.cs" Link="FencedToken.cs" />
+    <Compile Include="..\..\MiniLauncher\Services\Files\GameReadFence.cs" Link="GameReadFence.cs" />
     <Compile Include="..\..\MiniLauncher\Services\Processes\ProcessImage.cs" Link="ProcessImage.cs" />
     <Compile Include="..\..\MiniLauncher\Services\App\GameInstall.cs" Link="GameInstall.cs" />
     <Compile Include="..\..\MiniLauncher\Services\Logging\LogSink.cs" Link="LogSink.cs" />
