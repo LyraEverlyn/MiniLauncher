@@ -117,7 +117,6 @@ public sealed class GameGuardTests : IDisposable
         Assert.False(File.Exists(PathOf("marker.txt")));
     }
 
-    // The self-test harness (tools/GuardSelfTest) runs an interpreter as the game via extraAllowed.
     [Fact]
     public async Task ExtraAllowedExecutableRunsAsTheGameAndItsChildIsBlocked()
     {
@@ -166,22 +165,5 @@ public sealed class GameGuardTests : IDisposable
         Process game = Assert.Single(Process.GetProcessesByName("MiniGameApp"), p => p.MainModule?.FileName == PathOf("MiniGameApp.exe"));
         guard.Dispose();
         await game.WaitForExitAsync().WaitAsync(Timeout);
-    }
-
-    /// <summary>
-    /// Not an assertion: the default mode reacts after creation, so this records how often a command
-    /// that needs only a few milliseconds still finishes.
-    /// </summary>
-    [Fact]
-    public async Task MeasureHowOftenAnInstantCommandBeatsTheDefaultMode()
-    {
-        const int runs = 30;
-        int finished = 0;
-        for (int i = 0; i < runs; i++)
-        {
-            await RunGame($@"{System32}\cmd.exe /d /c echo x^> race{i}.txt");
-            if (File.Exists(PathOf($"race{i}.txt"))) finished++;
-        }
-        _output.WriteLine($"RACE: {finished} of {runs} instant commands finished before being killed");
     }
 }

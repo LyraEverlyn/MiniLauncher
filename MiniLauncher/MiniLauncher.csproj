@@ -40,8 +40,4 @@
     <EmbeddedResource Include="Assets\start_announcement.bin" LogicalName="start_announcement.bin" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="UiSnapshot" />
-  </ItemGroup>
-
 </Project>

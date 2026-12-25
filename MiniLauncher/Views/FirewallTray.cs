@@ -84,8 +84,6 @@ namespace MiniLauncher.Views
                 _proxy.OnUnlisted = host => _dispatcher.BeginInvoke(() => OnUnlisted(host));
         }
 
-        internal Forms.ContextMenuStrip Menu => _icon.ContextMenuStrip!;
-
         /// <summary>Shows a warning balloon. Call on the UI thread.</summary>
         public void Warn(string text) => Notify(text, Forms.ToolTipIcon.Warning);
 

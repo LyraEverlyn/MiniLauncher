@@ -65,9 +65,9 @@ namespace MiniLauncher.Services
         /// killing that one process. The strongest response to a sign of an attack.
         /// </param>
         /// <param name="extraAllowed">
-        /// Extra executables to treat as the game, in addition to the five known names. The guard self-test
-        /// uses this to run an interpreter (e.g. python.exe) as the game so its child processes are what gets
-        /// blocked; the real launcher never passes it.
+        /// Extra executables to treat as the game, in addition to the five known names. Tests use
+        /// this to run another program as the game so its child processes are what gets blocked; the real
+        /// launcher never passes it.
         /// </param>
         /// <param name="deElevate">
         /// Start the game WITHOUT the launcher's rights. The launcher runs elevated (admin) so it can cut the
