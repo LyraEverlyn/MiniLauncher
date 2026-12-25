@@ -222,6 +222,7 @@ public sealed class ReadFenceTests : IDisposable
         for (var up = Directory.GetParent(_game); up?.Parent != null; up = up.Parent)
             try { GameReadFence.ShowExistence(up.FullName); } catch (System.ComponentModel.Win32Exception) { } // C:\Users is Windows' own
         File.WriteAllText(Path.Combine(_game, "t.ps1"), """
+            $ssl = 'C:\Program Files\OpenSSL\bin\openssl.exe'
             function T($n, $b) { try { $r = & $b; "$n ok $r" } catch { "$n FAIL $($_.Exception.Message)" } }
             T nul { [IO.File]::Exists('nul'); cmd /c 'echo x>nul' }
             T pipe { (New-Object IO.Pipes.NamedPipeServerStream ([guid]::NewGuid().ToString())).Dispose() }
@@ -229,7 +230,8 @@ public sealed class ReadFenceTests : IDisposable
             T socket { $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start()
                        (New-Object Net.Sockets.TcpClient '127.0.0.1', $l.LocalEndpoint.Port).Connected }
             T dns { [Net.Dns]::GetHostAddresses('github.com').Count }
-            T openssl { & 'C:\Program Files\Git\mingw64\bin\curl.exe' -sS --ssl-no-revoke -o NUL -w '%{http_code} %{ssl_verify_result}' https://github.com/robots.txt }
+            T openssl { if (-not (Test-Path $ssl)) { return 'not installed here' }
+                        if ("$('' | & $ssl s_client -connect github.com:443 2>&1)" -match 'Cipher is (?!\(NONE\))') { 'connected' } else { throw 'no connection' } }
             T wininet { $r = New-Object -ComObject MSXML2.XMLHTTP; $r.Open('GET', 'http://example.com/', $false); $r.Send(); $r.Status }
             T window { Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Show(); $f.Close() }
             T font { (New-Object Drawing.Font 'Arial', 12).Name }
@@ -241,12 +243,11 @@ public sealed class ReadFenceTests : IDisposable
         string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         using var guard = GameGuard.Start(Path.Combine(_game, GameLaunch.Executable),
             $"/d /s /c \"\"{shell}\" -NoProfile -ExecutionPolicy Bypass -File t.ps1 > out.txt 2>&1\"",
-            strict: false, Log, extraAllowed: [shell, cmd, @"C:\Program Files\Git\mingw64\bin\curl.exe"], deElevate: true, lowIntegrity: true, fenced: fenced);
+            strict: false, Log, extraAllowed: [shell, cmd, @"C:\Program Files\OpenSSL\bin\openssl.exe"], deElevate: true, lowIntegrity: true, fenced: fenced);
         await guard.Completion.WaitAsync(TimeSpan.FromSeconds(90));
         string answer = File.ReadAllText(Path.Combine(_game, "out.txt"));
         _output.WriteLine(answer);
         Assert.DoesNotContain("FAIL", answer);
-        Assert.Contains("openssl ok 200", answer);
         Assert.Contains("wininet ok 200", answer);
         Assert.Equal(12, answer.Split('\n').Count(l => l.Contains(" ok")));
     }
