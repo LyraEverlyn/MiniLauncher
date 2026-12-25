@@ -1,6 +1,6 @@
 /*
  * Tries loadguard.bin on a real liblua.dll in an ordinary program, never in the game:
- *   test.exe liblua.dll loadguard.bin [data files...]
+ *   test.exe liblua.dll loadguard.bin start_announcement.bin [data files...]
  * Installs the block the way the launcher does, then checks attacks, harmless data, real data files (each must give
  * the same table with and without the guard) and random token soup (nothing accepted may touch a global or call).
  */
@@ -21,9 +21,16 @@ static void (*pushlstring)(lua_State *, const char *, size_t);
 static void (*setfield)(lua_State *, int, const char *);
 #define GLOBALS (-10002)
 
+/* As in loadguard.c. */
+#define REPORT_HEADER 12
+#define SLOTS 16
+#define SLOT_SIZE (128 * 1024)
+#define SLOT_TEXT (SLOT_SIZE - 8)
+
 static BYTE *site, *cave;
 static LONG original, patched;
 static LONG *report;
+static struct { DWORD length; char text[65536]; } known;
 static int failures;
 
 static void guard(int on) { *(LONG *)(site + 1) = on ? patched : original; }
@@ -32,7 +39,7 @@ static void install(HMODULE lua, const char *blob_path)
 {
     FILE *f = fopen(blob_path, "rb");
     cave = VirtualAlloc(0, 65536, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    report = VirtualAlloc(0, 65536, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    report = VirtualAlloc(0, REPORT_HEADER + SLOTS * SLOT_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     size_t n = fread(cave, 1, 65536, f);
     fclose(f);
     DWORD real = (DWORD)GetProcAddress(lua, "luaL_loadbuffer"), old;
@@ -43,9 +50,10 @@ static void install(HMODULE lua, const char *blob_path)
         memcpy(&v, cave + i, 4);
         if (v == 0x5AFE0001) { memcpy(cave + i, &real, 4); found += 1; }
         if (v == 0x5AFE0002) { memcpy(cave + i, &report, 4); found += 16; }
+        if (v == 0x5AFE0003) { DWORD at = (DWORD)&known; memcpy(cave + i, &at, 4); found += 256; }
     }
     site = (BYTE *)lua + 0x41C8;
-    if (found != 17 || *site != 0xE8 || (DWORD)(site + 5) + *(DWORD *)(site + 1) != real) { puts("cannot install"); exit(2); }
+    if (found != 273 || *site != 0xE8 || (DWORD)(site + 5) + *(DWORD *)(site + 1) != real) { puts("cannot install"); exit(2); }
     VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
     original = *(LONG *)(site + 1);
     patched = (LONG)cave - (LONG)(site + 5);
@@ -158,6 +166,59 @@ int main(int argc, char **argv)
     const char *r = run(L, "pwned = nil pcall(totable, '(function() pwned = true end)()') return pwned and 'yes' or 'no'");
     check(r && !strcmp(r, "no"), "StrToTable attack");
 
+    /* The launcher gets the whole text, up to what a slot holds. */
+    static const int sizes[] = {20, 1016, 1017, 5410, 90000, SLOT_TEXT - 31, SLOT_TEXT - 30, SLOT_TEXT + 5000};
+    for (int i = 0; i < (int)(sizeof sizes / sizeof *sizes); i++)
+    {
+        int size = sizes[i], length = size + 31, kept = length < SLOT_TEXT ? length : SLOT_TEXT;
+        char *text = malloc(size), *whole = malloc(length + 1);
+        for (int k = 0; k < size; k++) text[k] = 'a' + k % 26;
+        memcpy(text, "{f()}--", 7);
+        sprintf(whole, "do local ret =\n%.*s\n\nreturn ret end", size, text);
+        with_text(L, text, size);
+        run(L, "pcall(safe, input)");
+        LONG number = report[1];
+        BYTE *slot = (BYTE *)report + REPORT_HEADER + (number - 1) % SLOTS * SLOT_SIZE;
+        check(*(LONG *)slot == number && *(LONG *)(slot + 4) == length && !memcmp(slot + 8, whole, kept), "the whole text is kept");
+        free(text);
+        free(whole);
+    }
+
+    /* The game's own fix runs only when the launcher supplied it, and only byte for byte. */
+    FILE *fix = fopen(argv[3], "rb");
+    static char text[65536];
+    int length = fix ? fread(text, 1, sizeof text, fix) : 0;
+    if (fix) fclose(fix);
+    check(length > 1000, "start_announcement.bin");
+    memcpy(known.text, text, length);
+    static const char *load = "local f = loadstring(input) return type(f == nil and nil or f())";
+    with_text(L, text, length);
+    LONG refused = report[1];
+    r = run(L, load);
+    check(!r && report[1] == refused + 1 && !report[2], "the fix is refused when it was not supplied");
+    known.length = length;
+    r = run(L, load);
+    check(r && !strcmp(r, "table") && report[1] == refused + 1 && report[2] == 1, "the supplied fix runs");
+    r = run(L, "SandboxLuaMsg = {pool = {{msgname_ = 'BATTLE_REPORT_DATA_TOCLIENT', function_ = function() ran = 1 end},"
+               " {msgname_ = 'OTHER', function_ = function() other = 1 end}}} CJson = {decode = function() return {} end}"
+               " local t = loadstring(input)() local s = t.startnotice.notice_select"
+               " SandboxLuaMsg:Execute(1, '') SandboxLuaMsg:Execute(2, '') return tostring(s) .. tostring(ran) .. tostring(other)");
+    check(r && !strcmp(r, "falsenil1"), "the fix drops only the message it names");
+    LONG ran = report[2];
+    for (int i = 0; i < length; i++)
+    {
+        text[i] ^= 1;
+        with_text(L, text, length);
+        run(L, "loadstring(input)");
+        text[i] ^= 1;
+    }
+    with_text(L, text, length - 1);
+    run(L, "loadstring(input)");
+    text[length] = ' ';
+    with_text(L, text, length + 1);
+    run(L, "loadstring(input)");
+    check(report[2] == ran, "a changed copy of the fix is not let through");
+
     /* Data the game's own writers produce, and everyday Lua data. */
     static const char *good[] = {
         "{}", "{[\"a\"]=1,[2]=\"x\",[3]={[\"b\"]=true}}", "{a=1,b=-2.5e+3,c='x',d=nil,e=false}", "{1,2;3,}",
@@ -180,7 +241,7 @@ int main(int argc, char **argv)
     }
 
     int files = 0;
-    for (int i = 3; i < argc; i++)
+    for (int i = 4; i < argc; i++)
     {
         FILE *f = fopen(argv[i], "rb");
         if (!f) { check(0, argv[i]); continue; }

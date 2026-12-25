@@ -46,6 +46,12 @@ namespace MiniLauncher.Services
         }
 
         /// <summary>
+        /// Whether the code guard lets the game's own fix in start_announcement.lua run. On unless the marker file
+        /// is there; it has no switch in the window.
+        /// </summary>
+        public static bool GameFixOn => !Get("game_fix.off");
+
+        /// <summary>
         /// Whether the game may read only the Mini World folders. Off unless turned on, until it has proven itself in
         /// the real game.
         /// </summary>

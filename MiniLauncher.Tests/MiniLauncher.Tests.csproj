@@ -12,6 +12,7 @@
     <Compile Include="..\MiniLauncher\Models\**\*.cs" LinkBase="Models" />
     <Compile Include="..\MiniLauncher\Services\**\*.cs" LinkBase="Services" />
     <EmbeddedResource Include="..\MiniLauncher\Assets\loadguard.bin" LogicalName="loadguard.bin" />
+    <EmbeddedResource Include="..\MiniLauncher\Assets\start_announcement.bin" LogicalName="start_announcement.bin" />
   </ItemGroup>
 
   <ItemGroup>
