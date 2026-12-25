@@ -16,6 +16,7 @@ namespace MiniLauncher.Services
     /// must be allowed. Windows gives the user's folder to that user and nobody else, so leaving the user out of the
     /// second list closes the whole folder, including files added later, without a change to any of them. The mark is
     /// in the list so that the game's own folders can be opened again. Web browsers confine their pages the same way.
+    /// The price: Windows' own HTTPS (schannel) refuses such a token. The game has OpenSSL built in and does not need it.
     /// </remarks>
     internal static class FencedToken
     {

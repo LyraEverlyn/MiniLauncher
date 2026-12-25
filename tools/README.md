@@ -35,3 +35,11 @@ Dung mot ban sao cua `curl.exe` dong vai game, bat tuong lua that (hien 1 hop UA
 ```
 dotnet run --project tools\FirewallSelfTest -- MiniLauncher\bin\Release\net10.0-windows\MiniLauncher.exe
 ```
+
+## Kiem luat doc file (ReadFenceSelfTest)
+
+Dung luat "Chi doc file Mini World" len cac thu muc that tren may, thu doc bang dung quyen cua game, in ra ket qua roi go luat. Khong mo game. Chay bang quyen administrator, luc game da dong.
+
+```
+dotnet run --project tools\ReadFenceSelfTest -c Release
+```

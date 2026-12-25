@@ -20,6 +20,7 @@ jobs:
       - run: dotnet build MiniLauncher/MiniLauncher.csproj -c Release
       - run: dotnet build tools/GuardSelfTest/GuardSelfTest.csproj -c Release
       - run: dotnet build tools/FirewallSelfTest/FirewallSelfTest.csproj -c Release
+      - run: dotnet build tools/ReadFenceSelfTest/ReadFenceSelfTest.csproj -c Release
       - run: dotnet run --project tools/UiSnapshot/UiSnapshot.csproj -c Release -- ui-snapshots
       - uses: actions/upload-artifact@v4
         if: always()
