@@ -18,7 +18,7 @@ namespace MiniLauncher.Services
     /// </remarks>
     internal static class FencedToken
     {
-        public static SafeAccessTokenHandle Create(bool low, LogSink log)
+        public static SafeAccessTokenHandle Create(bool low, LogSink log, bool keepTraverse = false, bool restrict = true)
         {
             if (!OpenProcessToken(GetCurrentProcess(), TokenAllAccess, out var own)) throw new Win32Exception();
             using (own)
@@ -34,9 +34,9 @@ namespace MiniLauncher.Services
                 SafeAccessTokenHandle token;
                 try
                 {
-                    if (!CreateRestrictedToken(own, 0, disabled.Count, disabled.Pointer,
-                            BitConverter.ToUInt32(privileges), pinned.AddrOfPinnedObject() + 4,
-                            second.Count, second.Pointer, out token))
+                    if (!CreateRestrictedToken(own, keepTraverse ? 1u : 0u, disabled.Count, disabled.Pointer,
+                            keepTraverse ? 0u : BitConverter.ToUInt32(privileges), pinned.AddrOfPinnedObject() + 4,
+                            restrict ? second.Count : 0u, second.Pointer, out token))
                         throw new Win32Exception();
                 }
                 finally { pinned.Free(); }

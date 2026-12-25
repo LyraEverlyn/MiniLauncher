@@ -93,12 +93,14 @@ public sealed class ReadFenceTests : IDisposable
         string[] files = Directory.GetFiles(_root, "*", SearchOption.AllDirectories)
             .Where(f => !f.StartsWith(_game, StringComparison.OrdinalIgnoreCase)).ToArray();
         string script = Path.Combine(_game, "try.cmd"), answer = Path.Combine(_game, "answer.txt");
-        File.WriteAllLines(script, files.Select(f => $"@type \"{f}\" >nul 2>nul && echo {f}>>answer.txt")
+        File.WriteAllLines(script, files.Select(f => $"@type \"{f}\" >nul 2>>errors.txt && echo {f}>>answer.txt")
             .Append("@echo done>>answer.txt"));
         File.Delete(answer);
         using var guard = GameGuard.Start(Path.Combine(_game, GameLaunch.Executable), $"/d /c \"{script}\"", strict: true, Log,
             deElevate: true, lowIntegrity: low, fenced: true);
         await guard.Completion.WaitAsync(TimeSpan.FromSeconds(60));
+        string errors = Path.Combine(_game, "errors.txt");
+        if (File.Exists(errors)) _output.WriteLine("DIAG errors " + File.ReadAllText(errors));
         string[] lines = File.ReadAllLines(answer);
         Assert.Equal("done", lines[^1]);
         return [.. lines[..^1].Select(l => Path.GetRelativePath(_root, l)).Order()];
@@ -234,6 +236,41 @@ public sealed class ReadFenceTests : IDisposable
         await guard.Completion.WaitAsync(TimeSpan.FromSeconds(90));
         _output.WriteLine($"{watch.Elapsed}: {File.ReadAllText(Path.Combine(_game, "out.txt"))}");
         Assert.True(File.Exists(Path.Combine(_game, "ok.txt")));
+    }
+
+    [Fact]
+    public void Diag()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        foreach (var (name, make) in new (string, Func<Microsoft.Win32.SafeHandles.SafeAccessTokenHandle>)[]
+        {
+            ("safer", () => new(NormalUserToken.Create(true, Log))),
+            ("plain", () => FencedToken.Create(true, Log, true, false)),
+            ("restrict", () => FencedToken.Create(true, Log, true, true)),
+            ("notraverse", () => FencedToken.Create(true, Log, false, false)),
+            ("both", () => FencedToken.Create(true, Log, false, true)),
+        })
+        {
+            using var t = make();
+            void Try(string what, Action a)
+            {
+                string r = "ok";
+                try { WindowsIdentity.RunImpersonated(t, a); } catch (Exception e) { r = e.GetType().Name + " " + e.Message; }
+                Log(LogKind.Protection, $"DIAG {name} {what}: {r}");
+            }
+            Try("nul rw", () => new FileStream("\\\\.\\NUL", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite).Dispose());
+            Try("nul r", () => new FileStream("\\\\.\\NUL", FileMode.Open, FileAccess.Read, FileShare.ReadWrite).Dispose());
+            Try("list", () => Directory.GetFiles(_game));
+            Try("system32", () => File.OpenRead(@"C:\Windows\System32\kernel32.dll").Dispose());
+            Try("mutex", () => new Mutex(false, "Local\\x" + Guid.NewGuid()).Dispose());
+            Try("tcp", () => { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); l.Stop(); });
+            Try("hkcu", () => Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software")!.Dispose());
+            Try("rng", () => System.Security.Cryptography.RandomNumberGenerator.GetBytes(4));
+            Try("pipe", () => new System.IO.Pipes.NamedPipeServerStream("x" + Guid.NewGuid()).Dispose());
+        }
+        var psi = new ProcessStartInfo("powershell", "-NoProfile -Command \"whoami /groups; whoami /priv\"") { RedirectStandardOutput = true };
+        using var p = Process.Start(psi)!;
+        _output.WriteLine(p.StandardOutput.ReadToEnd());
     }
 
     private sealed class View : ISessionView
