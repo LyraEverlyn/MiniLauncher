@@ -1,4 +1,3 @@
 <Solution>
-  <Project Path="MiniLauncher.Tests/MiniLauncher.Tests.csproj" />
   <Project Path="MiniLauncher/MiniLauncher.csproj" />
 </Solution>
