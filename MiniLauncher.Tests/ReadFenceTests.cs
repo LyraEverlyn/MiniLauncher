@@ -210,12 +210,16 @@ public sealed class ReadFenceTests : IDisposable
     }
 
     // What a game needs from Windows, tried from a process that has the fenced token.
-    [Fact]
-    public async Task WindowsItselfStillWorksForTheGame()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WindowsItselfStillWorksForTheGame(bool fenced)
     {
         if (!OperatingSystem.IsWindows()) return;
         IntegrityLabeler.Set(_game, "(OI)(CI)L", Log);
         GameReadFence.Allow(_game);
+        for (var up = Directory.GetParent(_game); up?.Parent != null; up = up.Parent)
+            try { GameReadFence.ShowExistence(up.FullName); } catch (System.ComponentModel.Win32Exception) { } // C:\Users is Windows' own
         File.WriteAllText(Path.Combine(_game, "t.ps1"), """
             function T($n, $b) { try { $r = & $b; "$n ok $r" } catch { "$n FAIL $($_.Exception.Message)" } }
             T nul { [IO.File]::Exists('nul'); cmd /c 'echo x>nul' }
@@ -226,6 +230,10 @@ public sealed class ReadFenceTests : IDisposable
             T dns { [Net.Dns]::GetHostAddresses('github.com').Count }
             T https { [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
                       (New-Object Net.WebClient).DownloadString('https://github.com/robots.txt').Length -gt 0 }
+            T inet { $r = New-Object -ComObject WinHttp.WinHttpRequest.5.1; $r.Open('GET', 'https://github.com/robots.txt', $false); $r.Send(); $r.Status }
+            T certs { (Get-ChildItem Cert:\CurrentUser\Root).Count }
+            T inner { try { (New-Object Net.WebClient).DownloadString('https://github.com/robots.txt').Length } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; "$($e.GetType()) $($e.Message) $($e.NativeErrorCode) $($e.HResult)" } }
+            T sspi { cmd /c 'curl.exe -sS -o NUL -w %{http_code} https://github.com/robots.txt 2>&1' }
             T window { Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Show(); $f.Close() }
             T font { (New-Object Drawing.Font 'Arial', 12).Name }
             T crypto { [Security.Cryptography.SHA256]::Create().ComputeHash([byte[]](1, 2)).Length }
@@ -236,12 +244,12 @@ public sealed class ReadFenceTests : IDisposable
         string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         using var guard = GameGuard.Start(Path.Combine(_game, GameLaunch.Executable),
             $"/d /s /c \"\"{shell}\" -NoProfile -ExecutionPolicy Bypass -File t.ps1 > out.txt 2>&1\"",
-            strict: false, Log, extraAllowed: [shell, cmd], deElevate: true, lowIntegrity: true, fenced: true);
+            strict: false, Log, extraAllowed: [shell, cmd, Path.Combine(Environment.SystemDirectory, "curl.exe")], deElevate: true, lowIntegrity: true, fenced: fenced);
         await guard.Completion.WaitAsync(TimeSpan.FromSeconds(90));
         string answer = File.ReadAllText(Path.Combine(_game, "out.txt"));
         _output.WriteLine(answer);
         Assert.DoesNotContain("FAIL", answer);
-        Assert.Equal(11, answer.Split('\n').Count(l => l.Contains(" ok")));
+        Assert.Equal(15, answer.Split('\n').Count(l => l.Contains(" ok"))); // DIAG
     }
 
     private sealed class View : ISessionView
