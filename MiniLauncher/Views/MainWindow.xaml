@@ -148,7 +148,7 @@
                                   Style="{StaticResource SwitchRow}"
                                   IsChecked="True"
                                   Content="Chặn mở chương trình"
-                                  Tag="Game không mở được cmd hay ứng dụng khác."
+                                  Tag="Không mở được cmd hay app khác."
                                   ToolTip="Windows từ chối mọi chương trình game định mở. Tắt nếu game không mở được hoặc trang web trong game bị trắng."
                                   Click="Protection_Click"/>
                         <CheckBox x:Name="KillSwitchCheckBox"
@@ -161,9 +161,15 @@
                         <CheckBox x:Name="ReadBlockCheckBox"
                                   Style="{StaticResource SwitchRow}"
                                   Content="Chặn đọc trình duyệt"
-                                  Tag="Game không đọc được dữ liệu Chrome, Edge, Brave, Discord."
+                                  Tag="Chrome, Edge, Brave và Discord."
                                   ToolTip="Nếu trình duyệt hoặc Discord bị lỗi, hãy tắt mục này."
                                   Click="ReadBlock_Click"/>
+                        <CheckBox x:Name="ReadFenceCheckBox"
+                                  Style="{StaticResource SwitchRow}"
+                                  Content="Chỉ đọc file Mini World"
+                                  Tag="Mọi file khác của bạn đều bị chặn."
+                                  ToolTip="Chặn toàn bộ AppData\Local, các thư mục khác trong Roaming, Documents, Desktop, Downloads và các ổ đĩa khác. Chỉ áp lên game, ứng dụng khác không bị ảnh hưởng. Đổi mục này thì phải mở lại game. Nếu game lỗi, hãy tắt."
+                                  Click="Protection_Click"/>
                         <StackPanel Margin="0,10,0,12"
                                     ToolTip="Mã này chỉ dùng khi mở game bằng launcher gốc. Mở bằng MiniLauncher thì mỗi lần game đã nhận một mã ngẫu nhiên mới.">
                             <TextBlock Text="Device ID đã lưu" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>

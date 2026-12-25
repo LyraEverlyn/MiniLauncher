@@ -29,7 +29,7 @@ namespace MiniLauncher.Services
         // strongest: a Low process cannot write outside Low-labelled folders. Best-effort: if it fails the game
         // still launches without admin (admin group is deny-only), just at a higher integrity than ideal, so we
         // log rather than abort.
-        private static void SetIntegrity(IntPtr token, bool low, LogSink log)
+        internal static void SetIntegrity(IntPtr token, bool low, LogSink log)
         {
             // Mandatory Level SID S-1-16-RID: revision 1, 1 sub-authority, authority 16, RID 0x1000 (Low) or
             // 0x2000 (Medium).

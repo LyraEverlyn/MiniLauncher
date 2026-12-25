@@ -32,6 +32,8 @@ namespace MiniLauncher.Services
         public IReadOnlyList<string> SweptFiles { get; set; } = [];
         /// <summary>Null when the network filter is off.</summary>
         public GameProxy? Proxy { get; set; }
+        /// <summary>The user's other folders are closed to a game started with a <see cref="FencedToken"/>.</summary>
+        public bool ReadFence { get; set; }
         public GameGuard? Guard { get; set; }
         public SessionWatchdogs? Watchdogs { get; set; }
     }

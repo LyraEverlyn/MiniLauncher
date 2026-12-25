@@ -21,6 +21,7 @@ namespace MiniLauncher.Services
                 new PreLaunchSweepLayer(),
                 new NetworkLayer(),
                 new FolderIntegrityLayer(),
+                new ReadFenceLayer(),
                 new GameLayer(emergency.Trigger),
                 new LoadGuardLayer(),
                 new SpawnWatchLayer(),

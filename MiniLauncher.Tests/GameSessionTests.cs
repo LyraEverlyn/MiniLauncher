@@ -59,7 +59,7 @@ public sealed class GameSessionTests
         Assert.Equal(
         [
             typeof(EmergencyLayer), typeof(PreLaunchSweepLayer), typeof(NetworkLayer), typeof(FolderIntegrityLayer),
-            typeof(GameLayer), typeof(LoadGuardLayer),
+            typeof(ReadFenceLayer), typeof(GameLayer), typeof(LoadGuardLayer),
             typeof(SpawnWatchLayer), typeof(WatchdogsLayer), typeof(Layer),
         ], GameSession.StandardLayers(tray).Select(l => l.GetType()));
     }

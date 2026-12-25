@@ -19,7 +19,8 @@ namespace MiniLauncher.Services
             // deElevate: the launcher runs as admin, but the game must NOT inherit that — start it with a
             // normal-user token so code that gets into the game cannot act as admin on the PC.
             _guard = context.Guard = GameGuard.Start(context.ExePath, context.Arguments, o.Strict, context.Log,
-                killOnForeign: o.KillSwitch, deElevate: true, lowIntegrity: LowIntegrity);
+                killOnForeign: o.KillSwitch, deElevate: true, lowIntegrity: LowIntegrity,
+                fenced: context.ReadFence);
             // Arm the emergency response (hotkey / tray / log-window button / watchdogs) before any watchdog starts.
             EmergencyController.Handler = onEmergency;
             return Task.CompletedTask;
