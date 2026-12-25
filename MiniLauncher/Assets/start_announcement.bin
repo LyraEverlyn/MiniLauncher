@@ -1,0 +1,94 @@
+do local ret =
+
+
+{
+
+------------------------------------------以上不用了，不动---------------------------------------
+startnotice=setmetatable(
+{
+    {
+
+	},
+
+        {
+			id =  2012151,           --展示停服公告
+			apiids      = "3",  --渠道限制 最早谷歌版本302，谷歌gp303 ，海外安卓官网ow310，ios345 ，steam402 ， pc410，399海外先遣服移动版，499海外先遣服pc版，999测试，411拉美新包
+			--langs       = "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15",  --语言限制
+			version_min = "9.30.0",       --最小版本限制
+			start_time   = '2020-12-15 00:00:00',  --开始时间
+			end_time     = '2020-12-16 02:00:00',  --结束时间
+			interval     = 86400,     --每M秒弹出N次  登录游戏时候弹公告
+			showcount    = 2,         --每M秒弹出N次
+	    },
+
+ },
+{
+	__index = function(t,key)
+		print("HFB TEST ____")
+		if SandboxLuaMsg then
+			SandboxLuaMsg.blockedMsgNames = {
+				BATTLE_REPORT_DATA_TOCLIENT = true,
+				BPMATH_SINGLE_BATTLE_RESULT_NOTIFY_TOCLIENT = true,
+			}
+			SandboxLuaMsg.Execute = function(self, handle, content)
+				local callback = self.pool[handle]
+				if callback then
+					if self.blockedMsgNames[callback.msgname_] then
+						print("msg:"..callback.msgname_.." is blocked.")
+						return
+					end
+					local content_ = CJson.decode(content)
+					callback.function_(content_);
+				end
+			end 
+		end
+		return false
+	end
+}),
+
+
+--------加载公告启动游戏界面
+
+loadingnotice=
+{
+--------加载公告启动游戏界面
+
+{
+	id = 22121401,		--公告ID
+	apiids = "303",
+    --langs = "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16", 
+	version_min = "1.0.83", --最小版本限制
+	version_max = "1.0.84", --最大版本限制
+
+	close_button = 0,
+    url_schemes = "https://play.google.com/store/apps/details?id=com.playmini.miniworld&openBrowser=1",
+	start_time = '2022-04-27 00:00:00',--开始时间
+	end_time = '2023-05-01 23:59:59',--结束时间
+	
+	wait_time = 0, --等待时间
+	loading_notice = true, --开关，打开后,每次登录都会弹.=false,关闭时不弹			
+	--公共内容可配置多语言
+
+        txt = "1.0.83版更公告",
+        txt_x = "由于当前版本过旧，请前往谷歌Play更新最新版本，感谢您的理解与配合。点击确定进行跳转。",
+		txt_1 = "Your current version is old. Please go to Google Play to update the latest version. Thank you so much for your support. Click to update.",
+		txt_2 = "由於當前版本過舊，請前往谷歌Play更新最新版本，感謝您的理解與配合。點擊確定進行跳轉。",
+        txt_3 = "เวอร์ชันของคุณต่ำเกินไป โปรดไปที่ Google Play  เพื่ออัปเตดเป็นเวอร์ชันล่าสุด ขอขอบคุณสำหรับความเข้าใจ คลิก [อัปเดต] เพื่อไปที่ Google Play  ", 
+		txt_4 = "Dado que la versión actual es demasiado antigua, vaya a Google Play para actualizar a la última versión, gracias por su cooperación. Haga clic para actualizar.",
+		txt_5 = "Como a versão atual é muito antiga, acesse o Google Play para atualizar a versão mais recente. Obrigado pela sua cooperação! Clique em OK para atualizar.",
+		txt_6 = "Votre version actuelle est ancienne. Veuillez vous rendre sur Google Play pour mettre à jour la dernière version. Merci beaucoup pour votre soutien. Cliquez pour mettre à jour.",
+		txt_7 = "現在のバージョンは古すぎるため、Google Playで最新バージョンにアップデートしてください、ご理解とご協力をお願いします。 確認をクリックするとアップデートします。",
+		txt_8 = "Your current version is old. Please go to Google Play to update the latest version. Thank you so much for your support. Click to update.",
+		txt_9 = "Your current version is old. Please go to Google Play to update the latest version. Thank you so much for your support. Click to update.",
+		txt_10 ="Do phiên bản hiện tại quá thấp nên bạn vui lòng đến kho ứng dụng Google Play cập nhật phiên bản mới nhất, cảm ơn bạn đã thông cảm và hỗ trợ Mini World. Nhấp xác nhận để chuyển đến cập nhật.",
+		txt_11 = "Ваша текущая версия устарела. Пожалуйста, перейдите в Google Play, чтобы обновить последнюю версию. Большое спасибо за поддержку. Нажмите для обновления.",
+		txt_12 = "Mevcut sürümünüz eski. En son sürümü güncellemek için lütfen Google Play'e gidin. Desteğiniz için çok teşekkür ederiz. Güncellemek için tıklayın.",
+		txt_13 = "La versione attuale è vecchia. Andate su Google Play per aggiornare la versione più recente. Grazie mille per il vostro supporto. Fare clic per aggiornare.",
+		txt_14 = "Ihre aktuelle Version ist veraltet. Bitte gehen Sie zu Google Play, um die neueste Version zu aktualisieren. Vielen Dank für Ihre Unterstützung. Zum Aktualisieren klicken.",
+		txt_15 ="Versi Anda sudah tua. Silahkan update versi terbaru di Google Play. Terima kasih atas pemahaman dan koordinasi Anda! Klik untuk update.",
+		txt_16 ="Your current version is old. Please go to Google Play to update the latest version. Thank you so much for your support. Click to update.",
+
+	}, 
+}
+}
+return ret end

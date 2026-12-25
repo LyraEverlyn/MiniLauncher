@@ -36,6 +36,8 @@
     <Resource Include="Assets\Fonts\*.ttf" />
     <!-- Built from native\loadguard by build.sh -->
     <EmbeddedResource Include="Assets\loadguard.bin" LogicalName="loadguard.bin" />
+    <!-- The one piece of code the guard lets run; see native\loadguard\README.md -->
+    <EmbeddedResource Include="Assets\start_announcement.bin" LogicalName="start_announcement.bin" />
   </ItemGroup>
 
   <ItemGroup>

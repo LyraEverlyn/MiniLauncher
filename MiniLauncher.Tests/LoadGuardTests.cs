@@ -46,7 +46,7 @@ public sealed class LoadGuardTests : IDisposable
             Patches.Add((address, data.Length));
             Write(address, data);
         }
-        public uint Allocate(int length) { uint at = _next; _next += 0x10000; Allocated.Add(at); return at; }
+        public uint Allocate(int length) { uint at = _next; _next += 0x400000; Allocated.Add(at); return at; }
         public void MakeExecutable(uint address, int length) => Executable.Add(address);
         public void Dispose() => Disposed = true;
 
@@ -55,7 +55,7 @@ public sealed class LoadGuardTests : IDisposable
         /// <summary>What the guard does in the game when it refuses something.</summary>
         public void Refuse(uint number, string text)
         {
-            uint report = Allocated[0], slot = report + 8 + (number - 1) % 16 * SlotSize;
+            uint report = Allocated[0], slot = report + 12 + (number - 1) % 16 * SlotSize;
             byte[] bytes = Encoding.UTF8.GetBytes(text);
             Write(slot + 8, bytes.AsSpan(0, Math.Min(bytes.Length, SlotSize - 8)));
             Write(slot + 4, BitConverter.GetBytes(bytes.Length));
@@ -78,7 +78,7 @@ public sealed class LoadGuardTests : IDisposable
         new LaunchOptions(Strict: false, NetFilter: true, KillSwitch: true, BlockTelemetry: true), _view,
         (kind, message) => { lock (_log) _log.Add($"{kind} {message}"); });
 
-    private static LoadGuard Install(Memory memory) => LoadGuard.Install(memory, Base, LoadGuard.ModuleSha256);
+    private static LoadGuard Install(Memory memory) => LoadGuard.Install(memory, Base, LoadGuard.ModuleSha256, allowGameFix: true);
 
     [Fact]
     public void InstallRedirectsOnlyTheOneCall()
@@ -95,13 +95,14 @@ public sealed class LoadGuardTests : IDisposable
         Assert.True(code.AsSpan().IndexOf(BitConverter.GetBytes(memory.Allocated[0])) >= 0);
         Assert.Equal(-1, code.AsSpan().IndexOf(BitConverter.GetBytes(0x5AFE0001)));
         Assert.Equal(-1, code.AsSpan().IndexOf(BitConverter.GetBytes(0x5AFE0002)));
+        Assert.Equal(-1, code.AsSpan().IndexOf(BitConverter.GetBytes(0x5AFE0003)));
     }
 
     [Fact]
     public void AnUnknownLibraryIsLeftAlone()
     {
         var memory = new Memory();
-        Assert.Throws<InvalidOperationException>(() => LoadGuard.Install(memory, Base, new string('0', 64)));
+        Assert.Throws<InvalidOperationException>(() => LoadGuard.Install(memory, Base, new string('0', 64), true));
         Assert.Empty(memory.Allocated);
         Assert.Empty(memory.Patches);
     }
@@ -185,6 +186,37 @@ public sealed class LoadGuardTests : IDisposable
     }
 
     [Fact]
+    public void OnlyTheApprovedCopyOfTheGamesFixIsHandedToTheGuard()
+    {
+        var on = new Memory();
+        Install(on);
+        byte[] known = on.Read(on.Allocated[1], 4 + 5440);
+        Assert.Equal(5440, BitConverter.ToInt32(known));
+        Assert.Equal("035799A149EFF066C43E206ECC933076B8866F1ED93A6C60B9121A3B7C3FB323",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(known.AsSpan(4))));
+
+        var off = new Memory();
+        LoadGuard.Install(off, Base, LoadGuard.ModuleSha256, allowGameFix: false);
+        Assert.Equal(0, BitConverter.ToInt32(off.Read(off.Allocated[1], 4)));
+    }
+
+    [Fact]
+    public void LayerSaysOnceThatTheGamesFixRanAndPointsOutAChangedOne()
+    {
+        var memory = new Memory();
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence, () => true);
+        var context = Context();
+        layer.Step(context, [7]);
+        memory.Write(memory.Allocated[0] + 8, BitConverter.GetBytes(1));
+        layer.Step(context, [7]);
+        memory.Write(memory.Allocated[0] + 8, BitConverter.GetBytes(2));
+        memory.Refuse(1, "do local ret =\n{startnotice=setmetatable({}, {__index = function() end})}\nreturn ret end");
+        layer.Step(context, [7]);
+        Assert.Single(_log, l => l.Contains("own fix in start_announcement.lua run"));
+        Assert.Contains(_log, l => l.StartsWith("Attack CODE REFUSED") && l.Contains("not the approved copy"));
+    }
+
+    [Fact]
     public void TextOverwrittenWhileItIsReadIsLeftOut()
     {
         var memory = new Memory();
@@ -192,7 +224,7 @@ public sealed class LoadGuardTests : IDisposable
         memory.Refuse(1, "old text");
         memory.AfterRead = (address, _) =>
         {
-            if (address != memory.Allocated[0] + 16) return; // the first slot's text
+            if (address != memory.Allocated[0] + 20) return; // the first slot's text
             memory.AfterRead = null;
             memory.Refuse(17, "new text");
         };

@@ -4,19 +4,21 @@
  * The game turns text received from other players into a table by running it as code: it calls
  * loadstring("do local ret =\n" .. text .. "\n\nreturn ret end") or loadstring("return " .. text). This lets
  * such a chunk through only when it is a plain data literal. Anything else gets the same answer as text
- * with a syntax error, which the game already handles.
+ * with a syntax error, which the game already handles. The one exception is a text the launcher supplies, which must
+ * match byte for byte: the game's own fix in start_announcement.lua.
  *
  * Built into one position-independent block with no relocations: no globals, no string literals, no jump tables,
- * no library calls. The launcher replaces the two marker constants with real addresses before writing the block.
+ * no library calls. The launcher replaces the three marker constants with real addresses before writing the block.
  */
 typedef unsigned int u32;
 typedef unsigned char u8;
 typedef int(__cdecl *loadbuffer_fn)(void *L, const char *text, u32 length, const char *name);
 
-/* Markers the launcher replaces: the address of luaL_loadbuffer, and of a struct report. Each must appear exactly once
+/* Markers the launcher replaces: the address of luaL_loadbuffer, of a struct report, and of a struct known. Each must appear exactly once
    in the block, so they go through asm: the compiler would otherwise fold member offsets into them. */
 #define REAL_LOADBUFFER 0x5AFE0001
 #define REPORT_ADDRESS 0x5AFE0002
+#define KNOWN_ADDRESS 0x5AFE0003
 #define MARKER(variable, value) __asm__ volatile("movl %1, %0" : "=r"(variable) : "i"(value))
 
 /* The launcher reads this from outside. Keep in step with LoadGuard.cs. A slot holds the whole of any config file the
@@ -24,16 +26,22 @@ typedef int(__cdecl *loadbuffer_fn)(void *L, const char *text, u32 length, const
 #define SLOTS 16
 #define SLOT_TEXT (128 * 1024 - 8)
 struct slot { volatile u32 number; u32 length; u8 text[SLOT_TEXT]; };
-struct report { volatile long checked; volatile long refused; struct slot slots[SLOTS]; };
+struct report { volatile long checked; volatile long refused; volatile long known; struct slot slots[SLOTS]; };
+
+/* The code that may run, wrapper included. Length 0: none. */
+struct known { u32 length; u8 text[1]; };
 
 static int is_data(const u8 *p, const u8 *end, int ret_is_local);
+static int is_known(const struct known *known, const u8 *s, u32 length);
 
 int __cdecl loadguard(void *L, const char *text, u32 length, const char *name)
 {
     loadbuffer_fn real;
     struct report *report;
+    struct known *known;
     MARKER(real, REAL_LOADBUFFER);
     MARKER(report, REPORT_ADDRESS);
+    MARKER(known, KNOWN_ADDRESS);
     const u8 *s = (const u8 *)text;
 
     /* Only the two shapes the game builds around received text. "return " counts only for an unnamed chunk:
@@ -54,6 +62,12 @@ int __cdecl loadguard(void *L, const char *text, u32 length, const char *name)
     if (wrapped ? ends && is_data(s + (s[12] == '=' ? 13 : 14), tail, 1) : is_data(s + 7, s + length, 0))
         return real(L, text, length, name);
 
+    if (wrapped && is_known(known, s, length))
+    {
+        __sync_fetch_and_add(&report->known, 1);
+        return real(L, text, length, name);
+    }
+
     /* Text that is not even valid Lua, such as a server's "error:auth_fail", could never run: answer as Lua would and
        do not report it. This only compiles the text. What does compile is code, so it is refused; the compiled function
        stays on the stack below the error, where loadstring ignores it. */
@@ -70,6 +84,14 @@ int __cdecl loadguard(void *L, const char *text, u32 length, const char *name)
     char bad[1];
     *(volatile char *)bad = ')'; /* a genuine syntax error, so the caller gets Lua's own nil + message */
     return real(L, bad, 1, name);
+}
+
+static int is_known(const struct known *known, const u8 *s, u32 length)
+{
+    if (length != known->length) return 0;
+    for (u32 i = 0; i < length; i++)
+        if (s[i] != known->text[i]) return 0;
+    return 1;
 }
 
 static int is_digit(u8 c) { return c >= '0' && c <= '9'; }

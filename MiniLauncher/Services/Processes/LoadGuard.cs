@@ -20,6 +20,12 @@ namespace MiniLauncher.Services
         public bool LooksLikeOfficialFixes => Text.Contains("_file_desc_ = \"version2");
 
         /// <summary>
+        /// Looks like start_announcement.lua carrying code, but not the approved copy, which is not refused: the
+        /// publisher changed it, or someone imitates it. Only changes the wording of the report.
+        /// </summary>
+        public bool LooksLikeGameFix => Text.Contains("startnotice=setmetatable(");
+
+        /// <summary>
         /// The bare word a server answered instead of data, such as "fail" or "error:auth_fail", or null when this is
         /// anything else. Lua can read "fail" as the name of a variable, so the guard refuses it as code, but a name
         /// alone cannot call or change anything.
@@ -50,8 +56,8 @@ namespace MiniLauncher.Services
         private const uint LoadBuffer = 0x3320;
 
         // Must match struct report in loadguard.c.
-        private const uint LoadBufferMarker = 0x5AFE0001, ReportMarker = 0x5AFE0002;
-        private const int Slots = 16, SlotSize = 128 * 1024, SlotHeader = 8, HeaderSize = 8;
+        private const uint LoadBufferMarker = 0x5AFE0001, ReportMarker = 0x5AFE0002, KnownMarker = 0x5AFE0003;
+        private const int Slots = 16, SlotSize = 128 * 1024, SlotHeader = 8, HeaderSize = 12;
         public const int ReportSize = HeaderSize + Slots * SlotSize;
 
         private readonly IGameMemory _memory;
@@ -69,7 +75,8 @@ namespace MiniLauncher.Services
         /// </summary>
         /// <param name="moduleBase">Where liblua.dll is loaded.</param>
         /// <param name="moduleHash">SHA-256 of the file it was loaded from.</param>
-        public static LoadGuard Install(IGameMemory memory, uint moduleBase, string moduleHash)
+        /// <param name="allowGameFix">Lets the approved copy of the game's own fix run (Assets\start_announcement.bin).</param>
+        public static LoadGuard Install(IGameMemory memory, uint moduleBase, string moduleHash, bool allowGameFix)
         {
             if (!string.Equals(moduleHash, ModuleSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"unknown {Module} version ({moduleHash})");
@@ -77,10 +84,14 @@ namespace MiniLauncher.Services
             if (!memory.Read(site, 5).AsSpan().SequenceEqual(Call(site, target)))
                 throw new InvalidOperationException($"loadstring in {Module} has already been changed by something else");
 
-            byte[] block = Block();
+            byte[] block = Asset("loadguard.bin");
             uint report = memory.Allocate(ReportSize);
             Replace(block, LoadBufferMarker, target);
             Replace(block, ReportMarker, report);
+            byte[] fix = allowGameFix ? Asset("start_announcement.bin") : [];
+            uint known = memory.Allocate(4 + fix.Length);
+            memory.Write(known, [.. BitConverter.GetBytes(fix.Length), .. fix]);
+            Replace(block, KnownMarker, known);
             uint code = memory.Allocate(block.Length);
             memory.Write(code, block);
             memory.MakeExecutable(code, block.Length);
@@ -96,6 +107,9 @@ namespace MiniLauncher.Services
 
         /// <summary>How many received texts have been checked so far.</summary>
         public int Checked => BinaryPrimitives.ReadInt32LittleEndian(_memory.Read(_report, 4));
+
+        /// <summary>How often the game's own fix was let through.</summary>
+        public int GameFixes => BinaryPrimitives.ReadInt32LittleEndian(_memory.Read(_report + 8, 4));
 
         /// <summary>What has been refused since the last call. Only the latest 16 are kept in the game.</summary>
         public IReadOnlyList<RefusedCode> TakeRefused()
@@ -135,9 +149,9 @@ namespace MiniLauncher.Services
             return call;
         }
 
-        private static byte[] Block()
+        private static byte[] Asset(string name)
         {
-            using var stream = typeof(LoadGuard).Assembly.GetManifestResourceStream("loadguard.bin")!;
+            using var stream = typeof(LoadGuard).Assembly.GetManifestResourceStream(name)!;
             var block = new byte[stream.Length];
             stream.ReadExactly(block);
             return block;
