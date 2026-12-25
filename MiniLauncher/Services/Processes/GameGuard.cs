@@ -64,11 +64,6 @@ namespace MiniLauncher.Services
         /// Watchdog mode: when the game starts any foreign process, force-close the whole game instead of only
         /// killing that one process. The strongest response to a sign of an attack.
         /// </param>
-        /// <param name="extraAllowed">
-        /// Extra executables to treat as the game, in addition to the five known names. The guard self-test
-        /// uses this to run an interpreter (e.g. python.exe) as the game so its child processes are what gets
-        /// blocked; the real launcher never passes it.
-        /// </param>
         /// <param name="deElevate">
         /// Start the game WITHOUT the launcher's rights. The launcher runs elevated (admin) so it can cut the
         /// network, but the game must not inherit that — otherwise code that gets in through the game would have
@@ -76,7 +71,7 @@ namespace MiniLauncher.Services
         /// removed, medium integrity), matching the privilege it had before the launcher became elevated.
         /// </param>
         public static GameGuard Start(string exePath, string arguments, bool strict, LogSink log,
-            bool killOnForeign = false, IEnumerable<string>? extraAllowed = null, bool deElevate = false,
+            bool killOnForeign = false, bool deElevate = false,
             bool lowIntegrity = false)
         {
             var guard = new GameGuard(log, killOnForeign);
@@ -85,9 +80,6 @@ namespace MiniLauncher.Services
                 exePath = Path.GetFullPath(exePath);
                 string gameDir = Path.GetDirectoryName(exePath)!;
                 guard._gameDir = gameDir;
-                if (extraAllowed != null)
-                    foreach (string path in extraAllowed)
-                        guard._allowed.Add(Path.GetFullPath(path));
                 guard.LockGameExecutables(gameDir);
                 guard.CreateJob();
                 guard.CreateGameProcess(exePath, arguments, gameDir, strict, deElevate, lowIntegrity);

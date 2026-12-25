@@ -38,8 +38,4 @@
     <EmbeddedResource Include="Assets\loadguard.bin" LogicalName="loadguard.bin" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="UiSnapshot" />
-  </ItemGroup>
-
 </Project>
