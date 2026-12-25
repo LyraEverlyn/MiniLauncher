@@ -118,6 +118,17 @@ public sealed class GameGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task ExtraAllowedExecutableRunsAsTheGameAndItsChildIsBlocked()
+    {
+        string host = Path.Combine(System32, "cmd.exe");
+        using var guard = GameGuard.Start(host,
+            $"/d /s /c \"{PowerShell} -NoProfile -Command Set-Content marker.txt x\"",
+            false, (_, m) => _output.WriteLine(m), extraAllowed: new[] { host });
+        var blocked = await guard.Completion.WaitAsync(Timeout);
+        Assert.Equal(PowerShell, Assert.Single(blocked), ignoreCase: true);
+    }
+
+    [Fact]
     public async Task KillSwitchForceClosesTheWholeGameOnAForeignProcess()
     {
         var watch = Stopwatch.StartNew();
