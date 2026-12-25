@@ -1,0 +1,68 @@
+name: Release build
+
+# On a pull request: only builds the files. Run by hand: also puts them in a draft release,
+# which stays hidden until the owner publishes it.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [LICENSE, MiniLauncher.iss, .github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check that the version is the same everywhere
+        id: version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content MiniLauncher/MiniLauncher.csproj)).SelectSingleNode('//Version').InnerText
+          $iss = Get-Content MiniLauncher.iss
+          if ($iss -notcontains "AppVersion=$version" -or $iss -notcontains "OutputBaseFilename=MiniLauncher_Setup_v$version") {
+            throw "MiniLauncher.iss does not match version $version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: dotnet publish MiniLauncher/MiniLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o Publish
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc MiniLauncher.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item Publish/MiniLauncher.exe, Installer/*.exe out
+          Get-ChildItem out/*.exe | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Tee-Object out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: out
+
+  draft:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: out
+      # MiniLauncher.exe goes up first: the updater takes the first .exe in the release.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: v${{ needs.build.outputs.version }}
+        run: |
+          gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "$VERSION" --notes "" out/MiniLauncher.exe
+          gh release upload "$VERSION" out/MiniLauncher_Setup_*.exe out/SHA256SUMS.txt
