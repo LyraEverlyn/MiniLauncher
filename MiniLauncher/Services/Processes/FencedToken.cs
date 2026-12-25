@@ -18,14 +18,24 @@ namespace MiniLauncher.Services
     /// </remarks>
     internal static class FencedToken
     {
-        public static SafeAccessTokenHandle Create(bool low, LogSink log, bool keepTraverse = false, bool restrict = true)
+        public static SafeAccessTokenHandle Create(bool low, LogSink log, int variant = -1)
         {
             if (!OpenProcessToken(GetCurrentProcess(), TokenAllAccess, out var own)) throw new Win32Exception();
             using (own)
             {
                 var user = WindowsIdentity.GetCurrent().User!;
                 byte[] privileges = Query(own, TokenPrivileges);
-                var identities = EnabledGroups(own).Append(user).Append(GameReadFence.GameMark).Distinct().ToArray();
+                if (variant < 0) variant = Variant;
+                bool keepTraverse = true, restrict = true;
+                SecurityIdentifier logon = EnabledGroups(own).FirstOrDefault(g => g.Value.StartsWith("S-1-5-5-")) ?? new("S-1-1-0");
+                SecurityIdentifier[] identities = variant switch
+                {
+                    0 => [.. EnabledGroups(own), user, GameReadFence.GameMark],
+                    1 => [.. EnabledGroups(own).Where(g => g.Value != "S-1-5-11"), new("S-1-5-12"), GameReadFence.GameMark],
+                    2 => [new("S-1-1-0"), logon, new("S-1-5-12"), new("S-1-15-2-1"), new("S-1-15-2-2"), GameReadFence.GameMark],
+                    _ => [new("S-1-1-0"), logon, new("S-1-5-12"), GameReadFence.GameMark],
+                };
+                identities = identities.Distinct().ToArray();
 
                 using var disabled = new SidList(AdministratorGroups);
                 using var second = new SidList(identities);
@@ -55,6 +65,7 @@ namespace MiniLauncher.Services
             }
         }
 
+        public static int Variant = 0;
         private static readonly SecurityIdentifier[] AdministratorGroups =
         [
             new(WellKnownSidType.BuiltinAdministratorsSid, null),
@@ -71,7 +82,7 @@ namespace MiniLauncher.Services
             user.GetBinaryForm(sid, 0);
             SetPointer(token, TokenOwner, sid);
 
-            var acl = new RawSecurityDescriptor($"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{user.Value})").DiscretionaryAcl!;
+            var acl = new RawSecurityDescriptor($"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{user.Value})(A;;GA;;;{GameReadFence.GameMark.Value})").DiscretionaryAcl!;
             byte[] bytes = new byte[acl.BinaryLength];
             acl.GetBinaryForm(bytes, 0);
             SetPointer(token, TokenDefaultDacl, bytes);
