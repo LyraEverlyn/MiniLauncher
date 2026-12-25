@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <StartupObject>MiniLauncher.Program</StartupObject>
-    <Version>1.6.4</Version>
+    <Version>1.7.2</Version>
     <ApplicationIcon>Assets\Icons\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
@@ -34,6 +34,8 @@
     <Resource Include="Assets\Backgrounds\bg_miniworld_lobby_main.jpg" />
     <Resource Include="Assets\Icons\icon.ico" />
     <Resource Include="Assets\Fonts\*.ttf" />
+    <!-- Built from native\loadguard by build.sh -->
+    <EmbeddedResource Include="Assets\loadguard.bin" LogicalName="loadguard.bin" />
   </ItemGroup>
 
   <ItemGroup>

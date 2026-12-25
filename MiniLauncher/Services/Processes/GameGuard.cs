@@ -240,6 +240,16 @@ namespace MiniLauncher.Services
         /// <returns>False once the job has no processes left.</returns>
         private bool Sweep()
         {
+            var running = ProcessIds();
+            _handled.IntersectWith(running);
+            foreach (uint pid in running)
+                if (!_handled.Contains(pid)) Inspect(pid);
+            return running.Count > 0;
+        }
+
+        /// <summary>Every process in the job, including one about to be blocked. Empty once the game has exited.</summary>
+        public IReadOnlyCollection<uint> ProcessIds()
+        {
             const int maxProcesses = 1024;
             int size = 8 + maxProcesses * IntPtr.Size;
             IntPtr buffer = Marshal.AllocHGlobal(size);
@@ -252,11 +262,7 @@ namespace MiniLauncher.Services
                 var running = new HashSet<uint>();
                 for (int i = 0; i < count; i++)
                     running.Add((uint)Marshal.ReadIntPtr(buffer, 8 + i * IntPtr.Size).ToInt64());
-
-                _handled.IntersectWith(running);
-                foreach (uint pid in running)
-                    if (!_handled.Contains(pid)) Inspect(pid);
-                return count > 0;
+                return running;
             }
             finally
             {
