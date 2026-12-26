@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text;
 using MiniLauncher.Services;
+using Memory = MiniLauncher.Tests.FakeLuaMemory;
 
 namespace MiniLauncher.Tests;
 
@@ -11,58 +12,11 @@ namespace MiniLauncher.Tests;
 /// </summary>
 public sealed class LoadGuardTests : IDisposable
 {
-    private const uint Base = 0x77940000, Site = Base + 0x41C8, Real = Base + 0x3320;
+    private const uint Base = Memory.Base, Site = Memory.Site, Real = Memory.Real;
     private const int SlotSize = 128 * 1024; // as in loadguard.c
     private readonly string _evidence = Directory.CreateTempSubdirectory("loadguard").FullName;
     private readonly List<string> _log = [];
     private readonly View _view = new();
-
-    private sealed class Memory : IGameMemory
-    {
-        private readonly Dictionary<uint, byte> _bytes = [];
-        private uint _next = 0x00500000;
-        public bool Loaded = true, Disposed;
-        public List<uint> Allocated { get; } = [];
-        public List<uint> Executable { get; } = [];
-        public List<(uint Address, int Length)> Patches { get; } = [];
-
-        public Memory() => Write(Site, [0xE8, 0x53, 0xF1, 0xFF, 0xFF]); // as in the real file
-        public (uint Base, string Path)? FindModule(string fileName) =>
-            Loaded && fileName == "liblua.dll" ? (Base, "liblua.dll") : null;
-        public Action<uint, int>? AfterRead;
-        public byte[] Read(uint address, int length)
-        {
-            byte[] data = [.. Enumerable.Range(0, length).Select(i => _bytes.GetValueOrDefault(address + (uint)i))];
-            AfterRead?.Invoke(address, length);
-            return data;
-        }
-        public void Write(uint address, ReadOnlySpan<byte> data)
-        {
-            for (int i = 0; i < data.Length; i++) _bytes[address + (uint)i] = data[i];
-        }
-        public void PatchCode(uint address, ReadOnlySpan<byte> data)
-        {
-            Assert.NotEmpty(Executable); // the call may only be redirected to finished code
-            Patches.Add((address, data.Length));
-            Write(address, data);
-        }
-        public uint Allocate(int length) { uint at = _next; _next += 0x400000; Allocated.Add(at); return at; }
-        public void MakeExecutable(uint address, int length) => Executable.Add(address);
-        public void Dispose() => Disposed = true;
-
-        public uint CallTarget => Site + 5 + BinaryPrimitives.ReadUInt32LittleEndian(Read(Site + 1, 4));
-
-        /// <summary>What the guard does in the game when it refuses something.</summary>
-        public void Refuse(uint number, string text)
-        {
-            uint report = Allocated[0], slot = report + 12 + (number - 1) % 16 * SlotSize;
-            byte[] bytes = Encoding.UTF8.GetBytes(text);
-            Write(slot + 8, bytes.AsSpan(0, Math.Min(bytes.Length, SlotSize - 8)));
-            Write(slot + 4, BitConverter.GetBytes(bytes.Length));
-            Write(slot, BitConverter.GetBytes(number));
-            Write(report + 4, BitConverter.GetBytes(number));
-        }
-    }
 
     private sealed class View : ISessionView
     {
@@ -293,12 +247,21 @@ public sealed class LoadGuardTests : IDisposable
     [Fact]
     public void LayerSaysSoOnceWhenItCannotProtect()
     {
-        using var layer = new LoadGuardLayer(_ => new Memory(), _ => "other", _evidence);
+        using var layer = new LoadGuardLayer(_ => new Memory(), _ => "other", _evidence, roomFilters: () => RoomFilters.None);
         var context = Context();
         layer.Step(context, [7]);
         layer.Step(context, [7]);
         Assert.Single(_view.Warnings);
         Assert.Contains(_log, l => l.StartsWith("Warning") && l.Contains("NOT protecting"));
+    }
+
+    [Fact]
+    public async Task LayerStopsQuietlyWhenTheGameHasExited()
+    {
+        using var layer = new LoadGuardLayer(_ => new Memory(), _ => "other", _evidence, roomFilters: () => RoomFilters.None);
+        await layer.RunAsync(Context(), () => throw new ObjectDisposedException("job"), CancellationToken.None);
+        Assert.Empty(_view.Warnings);
+        Assert.Empty(_log);
     }
 
     [Fact]
