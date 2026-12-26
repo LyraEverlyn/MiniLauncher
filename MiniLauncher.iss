@@ -1,7 +1,7 @@
 [Setup]
 AppId={{9A8B7C6D-5E4F-3A2B-1C0D-E9F8A7B6C5D4}
 AppName=MiniLauncher
-AppVersion=1.9.0
+AppVersion=1.9.1
 AppPublisher=Lyra Everlyn
 AppPublisherURL=https://github.com/LyraEverlyn/MiniLauncher
 AppSupportURL=https://github.com/LyraEverlyn/MiniLauncher/issues
@@ -13,7 +13,7 @@ LicenseFile=LICENSE
 SetupIconFile=MiniLauncher\Assets\Icons\icon.ico
 UninstallDisplayIcon={app}\MiniLauncher.exe
 OutputDir=Installer
-OutputBaseFilename=MiniLauncher_Setup_v1.9.0
+OutputBaseFilename=MiniLauncher_Setup_v1.9.1
 Compression=lzma2/max
 SolidCompression=yes
 PrivilegesRequired=lowest

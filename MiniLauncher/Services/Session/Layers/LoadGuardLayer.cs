@@ -63,7 +63,11 @@ namespace MiniLauncher.Services
             {
                 while (!stop.IsCancellationRequested)
                 {
-                    Step(context, gameProcesses());
+                    IReadOnlyCollection<uint> running;
+                    // The session closes the job when the game exits, a while before it takes this layer down.
+                    try { running = gameProcesses(); }
+                    catch (ObjectDisposedException) { return; }
+                    Step(context, running);
                     if (!_installedOnce && !warned && DateTime.UtcNow - started > SearchLimit)
                     {
                         warned = true;

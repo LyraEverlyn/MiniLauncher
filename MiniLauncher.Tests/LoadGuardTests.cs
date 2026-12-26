@@ -256,6 +256,15 @@ public sealed class LoadGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task LayerStopsQuietlyWhenTheGameHasExited()
+    {
+        using var layer = new LoadGuardLayer(_ => new Memory(), _ => "other", _evidence, roomFilters: () => RoomFilters.None);
+        await layer.RunAsync(Context(), () => throw new ObjectDisposedException("job"), CancellationToken.None);
+        Assert.Empty(_view.Warnings);
+        Assert.Empty(_log);
+    }
+
+    [Fact]
     public void WritesToARealThirtyTwoBitProcess()
     {
         string cmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "cmd.exe");
