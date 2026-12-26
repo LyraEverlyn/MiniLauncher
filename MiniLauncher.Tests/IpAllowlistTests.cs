@@ -19,6 +19,8 @@ public sealed class IpAllowlistTests
     [InlineData("47.252.0.103", false)]  // its neighbour is not ours
     [InlineData("165.154.193.156", true)]  // social-lobby / openroom API reached by raw IP
     [InlineData("165.154.193.157", false)] // its neighbour is not ours
+    [InlineData("47.88.17.148", true)]   // map upload server reached by raw IP
+    [InlineData("47.88.17.149", false)]  // its neighbour is not ours
     [InlineData("8.8.8.8", false)]       // unrelated public IP
     [InlineData("185.199.108.133", false)] // github pages — not allowed
     public void BuildCoversOfficialAndBlocksTheRest(string ip, bool expected)
