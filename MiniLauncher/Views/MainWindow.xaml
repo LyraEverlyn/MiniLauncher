@@ -100,126 +100,154 @@
                 <TextBlock x:Name="ProtectionCount" FontSize="13" VerticalAlignment="Center"/>
             </StackPanel>
 
-            <Grid Grid.Row="2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+            <!-- Taller than the window. The scroll bar gets its own room, so the columns do not jump. -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,0,-16,0" Padding="0,0,16,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                <Border Style="{StaticResource GroupPanel}">
                     <StackPanel>
-                        <TextBlock Text="Mạng" Style="{StaticResource GroupTitle}"/>
-                        <CheckBox x:Name="NetFilterCheckBox"
-                                  Style="{StaticResource SwitchRow}"
-                                  IsChecked="True"
-                                  Content="Lọc mạng của game"
-                                  Tag="Mọi kết nối của game đi qua bộ lọc trên máy bạn."
-                                  ToolTip="Không đụng vào tiến trình game. Chỉ tắt nếu game không kết nối được."
-                                  Click="Protection_Click"/>
-                        <CheckBox x:Name="OfficialOnlyCheckBox"
-                                  Style="{StaticResource SwitchRow}"
-                                  Content="Chỉ máy chủ Mini World"
-                                  Tag="Từ chối mọi địa chỉ lạ, kể cả GitHub."
-                                  ToolTip="Khi đang chơi, bấm chuột phải vào biểu tượng ở khay để cho phép một địa chỉ vừa bị chặn. Cần bật Lọc mạng của game."
-                                  Click="Protection_Click"/>
-                        <CheckBox x:Name="TelemetryBlockCheckBox"
-                                  Style="{StaticResource SwitchRow}"
-                                  IsChecked="True"
-                                  Content="Chặn gửi thông tin máy"
-                                  Tag="Game không gửi được mã máy, IP và lịch sử bấm."
-                                  ToolTip="Chặn các báo cáo game gửi về logpost.miniworldgame.com. Game vẫn chạy bình thường khi thiếu chúng. Cần bật Lọc mạng của game."
-                                  Click="Protection_Click"/>
-                        <StackPanel Margin="0,14">
-                            <TextBlock Text="Tường lửa nghiêm ngặt" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>
-                            <TextBlock Text="Dành cho lúc chơi một mình. Chỉ bật được khi đang chơi, từ biểu tượng ở khay."
-                                       FontSize="12" LineHeight="17" TextWrapping="Wrap"
-                                       Foreground="{StaticResource MutedTextBrush}"/>
-                        </StackPanel>
+                        <Border Style="{StaticResource GroupPanel}">
+                            <StackPanel>
+                                <TextBlock Text="Mạng" Style="{StaticResource GroupTitle}"/>
+                                <CheckBox x:Name="NetFilterCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          IsChecked="True"
+                                          Content="Lọc mạng của game"
+                                          Tag="Mọi kết nối của game đi qua bộ lọc trên máy bạn."
+                                          ToolTip="Không đụng vào tiến trình game. Chỉ tắt nếu game không kết nối được."
+                                          Click="Protection_Click"/>
+                                <CheckBox x:Name="OfficialOnlyCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Chỉ máy chủ Mini World"
+                                          Tag="Từ chối mọi địa chỉ lạ, kể cả GitHub."
+                                          ToolTip="Khi đang chơi, bấm chuột phải vào biểu tượng ở khay để cho phép một địa chỉ vừa bị chặn. Cần bật Lọc mạng của game."
+                                          Click="Protection_Click"/>
+                                <CheckBox x:Name="TelemetryBlockCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          IsChecked="True"
+                                          Content="Chặn gửi thông tin máy"
+                                          Tag="Game không gửi được mã máy, IP và lịch sử bấm."
+                                          ToolTip="Chặn các báo cáo game gửi về logpost.miniworldgame.com. Game vẫn chạy bình thường khi thiếu chúng. Cần bật Lọc mạng của game."
+                                          Click="Protection_Click"/>
+                                <StackPanel Margin="0,14">
+                                    <TextBlock Text="Tường lửa nghiêm ngặt" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Dành cho lúc chơi một mình. Chỉ bật được khi đang chơi, từ biểu tượng ở khay."
+                                               FontSize="12" LineHeight="17" TextWrapping="Wrap"
+                                               Foreground="{StaticResource MutedTextBrush}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource GroupPanel}" Margin="0,16,0,0">
+                            <StackPanel ToolTip="Sửa bộ nhớ game, có thể bị khoá acc. Không sửa file game, tắt game là hết. Bật lần đầu phải mở lại game; khi đang chơi, tắt là có tác dụng ngay. Thử bằng acc phụ trước.">
+                                <TextBlock Text="Chống phá trong game (thử nghiệm)" Style="{StaticResource GroupTitle}"/>
+                                <CheckBox x:Name="RoomCommandsCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Chặn lệnh phá phòng"
+                                          Tag="Bom, dịch chuyển, đổi luật khi bạn làm chủ phòng."
+                                          ToolTip="Từ chối lệnh mà game thật không bao giờ gửi tới chủ phòng. Khách trong phòng bạn cũng không dùng được cổng dịch chuyển sang map khác. Sửa bộ nhớ game, có thể bị khoá acc."
+                                          Click="Protection_Click"/>
+                                <CheckBox x:Name="RoomKicksCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Chặn văng game, màn đen"
+                                          Tag="Lệnh kick giả do người chơi khác gửi."
+                                          ToolTip="Lệnh thật từ máy chủ, như khoá acc hay đăng nhập ở máy khác, vẫn có hiệu lực. Sửa bộ nhớ game, có thể bị khoá acc."
+                                          Click="Protection_Click"/>
+                                <CheckBox x:Name="RoomSpamCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Chặn spam thông báo"
+                                          Tag="Lời mời dồn dập, chữ gây lag, kéo vào đội."
+                                          ToolTip="Lời mời bình thường vẫn hiện. Chỉ bỏ tin gửi quá nhiều, quá dài hoặc từ người không có quyền gửi. Sửa bộ nhớ game, có thể bị khoá acc."
+                                          Click="Protection_Click"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </Border>
 
-                <Border Grid.Column="2" Style="{StaticResource GroupPanel}">
-                    <StackPanel>
-                        <TextBlock Text="Máy tính của bạn" Style="{StaticResource GroupTitle}"/>
-                        <CheckBox x:Name="StrictGuardCheckBox"
-                                  Style="{StaticResource SwitchRow}"
-                                  IsChecked="True"
-                                  Content="Chặn mở chương trình"
-                                  Tag="Không mở được cmd hay app khác."
-                                  ToolTip="Windows từ chối mọi chương trình game định mở. Tắt nếu game không mở được hoặc trang web trong game bị trắng."
-                                  Click="Protection_Click"/>
-                        <CheckBox x:Name="KillSwitchCheckBox"
-                                  Style="{StaticResource SwitchRow}"
-                                  IsChecked="True"
-                                  Content="Đóng game khi có tấn công"
-                                  Tag="Chỉ tắt khi cần vào cứu acc, xong nhớ bật lại."
-                                  ToolTip="Đóng game ngay khi game mở chương trình khác, vào địa chỉ bị chặn hoặc thả file chạy vào thư mục của nó. Khi tắt, các thứ đó vẫn bị chặn và cách ly, chỉ là game không tự đóng."
-                                  Click="Protection_Click"/>
-                        <CheckBox x:Name="ReadBlockCheckBox"
-                                  Style="{StaticResource SwitchRow}"
-                                  Content="Chặn đọc trình duyệt"
-                                  Tag="Chrome, Edge, Brave và Discord."
-                                  ToolTip="Nếu trình duyệt hoặc Discord bị lỗi, hãy tắt mục này."
-                                  Click="ReadBlock_Click"/>
-                        <CheckBox x:Name="ReadFenceCheckBox"
-                                  Style="{StaticResource SwitchRow}"
-                                  Content="Chỉ đọc file Mini World"
-                                  Tag="Mọi file khác của bạn đều bị chặn."
-                                  ToolTip="Chặn toàn bộ AppData\Local, các thư mục khác trong Roaming, Documents, Desktop, Downloads và các ổ đĩa khác. Chỉ áp lên game, ứng dụng khác không bị ảnh hưởng. Đổi mục này thì phải mở lại game. Nếu game lỗi, hãy tắt."
-                                  Click="Protection_Click"/>
-                        <StackPanel Margin="0,10,0,12"
-                                    ToolTip="Mã này chỉ dùng khi mở game bằng launcher gốc. Mở bằng MiniLauncher thì mỗi lần game đã nhận một mã ngẫu nhiên mới.">
-                            <TextBlock Text="Device ID đã lưu" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>
-                            <TextBlock x:Name="DeviceIdText" FontSize="12" LineHeight="17" Foreground="{StaticResource MutedTextBrush}"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button x:Name="RefreshDeviceIdButton" Content="Đổi mã mới"
-                                        Style="{StaticResource SmallButton}" Click="RefreshDeviceId_Click"/>
-                                <Button x:Name="RestoreDeviceIdButton" Content="Mã trước"
-                                        Style="{StaticResource SmallButton}" Click="RestoreDeviceId_Click"/>
-                                <Button x:Name="ResetDeviceIdButton" Content="Mã gốc"
-                                        Style="{StaticResource SmallButton}" Click="ResetDeviceId_Click"/>
+                    <Border Grid.Column="2" Style="{StaticResource GroupPanel}">
+                        <StackPanel>
+                            <TextBlock Text="Máy tính của bạn" Style="{StaticResource GroupTitle}"/>
+                            <CheckBox x:Name="StrictGuardCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      IsChecked="True"
+                                      Content="Chặn mở chương trình"
+                                      Tag="Không mở được cmd hay app khác."
+                                      ToolTip="Windows từ chối mọi chương trình game định mở. Tắt nếu game không mở được hoặc trang web trong game bị trắng."
+                                      Click="Protection_Click"/>
+                            <CheckBox x:Name="KillSwitchCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      IsChecked="True"
+                                      Content="Đóng game khi có tấn công"
+                                      Tag="Chỉ tắt khi cần vào cứu acc, xong nhớ bật lại."
+                                      ToolTip="Đóng game ngay khi game mở chương trình khác, vào địa chỉ bị chặn hoặc thả file chạy vào thư mục của nó. Khi tắt, các thứ đó vẫn bị chặn và cách ly, chỉ là game không tự đóng."
+                                      Click="Protection_Click"/>
+                            <CheckBox x:Name="ReadBlockCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      Content="Chặn đọc trình duyệt"
+                                      Tag="Chrome, Edge, Brave và Discord."
+                                      ToolTip="Nếu trình duyệt hoặc Discord bị lỗi, hãy tắt mục này."
+                                      Click="ReadBlock_Click"/>
+                            <CheckBox x:Name="ReadFenceCheckBox"
+                                      Style="{StaticResource SwitchRow}"
+                                      Content="Chỉ đọc file Mini World"
+                                      Tag="Mọi file khác của bạn đều bị chặn."
+                                      ToolTip="Chặn toàn bộ AppData\Local, các thư mục khác trong Roaming, Documents, Desktop, Downloads và các ổ đĩa khác. Chỉ áp lên game, ứng dụng khác không bị ảnh hưởng. Đổi mục này thì phải mở lại game. Nếu game lỗi, hãy tắt."
+                                      Click="Protection_Click"/>
+                            <StackPanel Margin="0,10,0,12"
+                                        ToolTip="Mã này chỉ dùng khi mở game bằng launcher gốc. Mở bằng MiniLauncher thì mỗi lần game đã nhận một mã ngẫu nhiên mới.">
+                                <TextBlock Text="Device ID đã lưu" FontSize="14" LineHeight="20" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="DeviceIdText" FontSize="12" LineHeight="17" Foreground="{StaticResource MutedTextBrush}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button x:Name="RefreshDeviceIdButton" Content="Đổi mã mới"
+                                            Style="{StaticResource SmallButton}" Click="RefreshDeviceId_Click"/>
+                                    <Button x:Name="RestoreDeviceIdButton" Content="Mã trước"
+                                            Style="{StaticResource SmallButton}" Click="RestoreDeviceId_Click"/>
+                                    <Button x:Name="ResetDeviceIdButton" Content="Mã gốc"
+                                            Style="{StaticResource SmallButton}" Click="ResetDeviceId_Click"/>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
+                    </Border>
 
-                <StackPanel Grid.Column="4">
-                    <Border Style="{StaticResource GroupPanel}">
-                        <StackPanel>
-                            <TextBlock Text="Bạn bè và lời mời" Style="{StaticResource GroupTitle}"/>
-                            <CheckBox x:Name="InviteBlockCheckBox"
-                                      Style="{StaticResource SwitchRow}"
-                                      Content="Chặn lời mời"
-                                      Tag="Từ chối lời mời vào đội và tin đẩy từ bạn bè."
-                                      ToolTip="Giảm rủi ro mã độc gửi qua lời mời. Cần bật Lọc mạng của game."
-                                      Click="Protection_Click"/>
-                            <CheckBox x:Name="FriendListCheckBox"
-                                      Style="{StaticResource SwitchRow}"
-                                      Content="Vẫn hiện danh sách bạn bè"
-                                      Tag="Xem được bạn bè dù đang chặn lời mời."
-                                      ToolTip="Chỉ có tác dụng khi đang bật Chặn lời mời."
-                                      Click="Protection_Click"/>
-                            <CheckBox x:Name="LoadGuardCheckBox"
-                                      Style="{StaticResource SwitchRow}"
-                                      Content="Vá lỗ chạy mã (thử nghiệm)"
-                                      Tag="Sửa bộ nhớ game, có thể bị khoá acc."
-                                      ToolTip="Chữ do người chơi khác gửi chỉ được đọc như dữ liệu, không chạy như mã. Không sửa file game, tắt game là hết. Đổi mục này thì phải mở lại game. Thử bằng acc phụ trước."
-                                      Click="Protection_Click"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Margin="0,16,0,0" Padding="16,14" CornerRadius="8" Background="#4A1730">
-                        <StackPanel>
-                            <TextBlock Text="Khẩn cấp khi đang chơi" Style="{StaticResource GroupTitle}" Foreground="#FFB3C1"/>
-                            <TextBlock Text="Giữ Shift rồi gõ S O S" FontSize="14" LineHeight="20" FontWeight="SemiBold" Margin="0,6"/>
-                            <TextBlock Text="Cắt mạng game, đóng game và lưu dấu vết. Phím dự phòng: Ctrl + Alt + Shift + F12."
-                                       FontSize="12" LineHeight="17" TextWrapping="Wrap" Foreground="#F0CBD6"/>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </Grid>
+                    <StackPanel Grid.Column="4">
+                        <Border Style="{StaticResource GroupPanel}">
+                            <StackPanel>
+                                <TextBlock Text="Bạn bè và lời mời" Style="{StaticResource GroupTitle}"/>
+                                <CheckBox x:Name="InviteBlockCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Chặn lời mời"
+                                          Tag="Từ chối lời mời vào đội và tin đẩy từ bạn bè."
+                                          ToolTip="Giảm rủi ro mã độc gửi qua lời mời. Cần bật Lọc mạng của game."
+                                          Click="Protection_Click"/>
+                                <CheckBox x:Name="FriendListCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Vẫn hiện danh sách bạn bè"
+                                          Tag="Xem được bạn bè dù đang chặn lời mời."
+                                          ToolTip="Chỉ có tác dụng khi đang bật Chặn lời mời."
+                                          Click="Protection_Click"/>
+                                <CheckBox x:Name="LoadGuardCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Vá lỗ chạy mã (thử nghiệm)"
+                                          Tag="Sửa bộ nhớ game, có thể bị khoá acc."
+                                          ToolTip="Chữ do người chơi khác gửi chỉ được đọc như dữ liệu, không chạy như mã. Không sửa file game, tắt game là hết. Đổi mục này thì phải mở lại game. Thử bằng acc phụ trước."
+                                          Click="Protection_Click"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Margin="0,16,0,0" Padding="16,14" CornerRadius="8" Background="#4A1730">
+                            <StackPanel>
+                                <TextBlock Text="Khẩn cấp khi đang chơi" Style="{StaticResource GroupTitle}" Foreground="#FFB3C1"/>
+                                <TextBlock Text="Giữ Shift rồi gõ S O S" FontSize="14" LineHeight="20" FontWeight="SemiBold" Margin="0,6"/>
+                                <TextBlock Text="Cắt mạng game, đóng game và lưu dấu vết. Phím dự phòng: Ctrl + Alt + Shift + F12."
+                                           FontSize="12" LineHeight="17" TextWrapping="Wrap" Foreground="#F0CBD6"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
         </Grid>
 
         <!-- VERSION, LOG, MINIMIZE, CLOSE: drawn straight on the artwork, dark on it and light on the protection page -->

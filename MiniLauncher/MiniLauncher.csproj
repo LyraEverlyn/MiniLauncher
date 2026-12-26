@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <StartupObject>MiniLauncher.Program</StartupObject>
-    <Version>1.8.4</Version>
+    <Version>1.9.2</Version>
     <ApplicationIcon>Assets\Icons\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
@@ -36,6 +36,9 @@
     <Resource Include="Assets\Fonts\*.ttf" />
     <!-- Built from native\loadguard by build.sh -->
     <EmbeddedResource Include="Assets\loadguard.bin" LogicalName="loadguard.bin" />
+    <!-- Built from native\roomguard by build.sh, and the script it runs -->
+    <EmbeddedResource Include="Assets\roomguard.bin" LogicalName="roomguard.bin" />
+    <EmbeddedResource Include="..\native\roomguard\roomguard.lua" LogicalName="roomguard.lua" />
     <!-- The one piece of code the guard lets run; see native\loadguard\README.md -->
     <EmbeddedResource Include="Assets\start_announcement.bin" LogicalName="start_announcement.bin" />
   </ItemGroup>

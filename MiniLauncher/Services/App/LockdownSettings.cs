@@ -46,6 +46,22 @@ namespace MiniLauncher.Services
         }
 
         /// <summary>
+        /// Which messages from other players are filtered inside the game. All off unless turned on: like
+        /// <see cref="LoadGuardOn"/> they change the game's memory, which could get an account banned.
+        /// </summary>
+        public static RoomFilters RoomFilters
+        {
+            get => (Get("room_commands.on") ? RoomFilters.Commands : 0) | (Get("room_kicks.on") ? RoomFilters.Kicks : 0) |
+                (Get("room_spam.on") ? RoomFilters.Spam : 0);
+            set
+            {
+                Set("room_commands.on", value.HasFlag(RoomFilters.Commands));
+                Set("room_kicks.on", value.HasFlag(RoomFilters.Kicks));
+                Set("room_spam.on", value.HasFlag(RoomFilters.Spam));
+            }
+        }
+
+        /// <summary>
         /// Whether the code guard lets the game's own fix in start_announcement.lua run. On unless the marker file
         /// is there; it has no switch in the window.
         /// </summary>
