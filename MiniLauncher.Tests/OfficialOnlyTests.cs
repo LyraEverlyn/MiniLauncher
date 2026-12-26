@@ -47,6 +47,7 @@ public sealed class OfficialOnlyTests
     [InlineData("tj3.mini1.cn")]
     [InlineData("credit-api.mini1.cn")]
     [InlineData("165.154.193.156")]
+    [InlineData("47.88.17.148")]
     [InlineData("translation.googleapis.com")]
     public void HostsTheGameUsesArePermitted(string host) => Assert.True(HostFilter.OfficialOnly().IsAllowed(host));
 
@@ -57,6 +58,7 @@ public sealed class OfficialOnlyTests
     [InlineData("miniworldgame.com.evil.com")]
     [InlineData("notminiworldgame.com")]
     [InlineData("165.154.193.157")]
+    [InlineData("47.88.17.149")]
     [InlineData("203.0.113.9")]
     [InlineData("2130706433")]
     [InlineData("[::1]")]

@@ -54,10 +54,14 @@ namespace MiniLauncher.Services
         // the exact API host: other googleapis.com names (storage, for one) serve files anybody can upload.
         public static readonly ImmutableArray<string> OfficialThirdPartyHosts = ["translation.googleapis.com"];
 
-        // Room servers the game is handed as a bare address instead of a name. Single addresses only, because the
+        // Servers the game is handed as a bare address instead of a name. Single addresses only, because the
         // neighbouring ones can be rented by anyone. A new one is refused and logged as "NOT OFFICIAL"; add it
         // here once it is confirmed.
-        public static readonly ImmutableArray<string> OfficialAddresses = ["165.154.193.156"];
+        public static readonly ImmutableArray<string> OfficialAddresses =
+        [
+            "165.154.193.156", // social lobby and room list
+            "47.88.17.148",    // map upload, listed under upload_org_url in the publisher's version.lua
+        ];
 
         /// <summary>Allow only the game's own servers, refuse every other host.</summary>
         public static HostFilter OfficialOnly() =>
