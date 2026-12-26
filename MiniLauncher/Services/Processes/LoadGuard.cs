@@ -53,7 +53,7 @@ namespace MiniLauncher.Services
         // The one liblua.dll the addresses below were read from. Any other build is left alone.
         public const string ModuleSha256 = "F2837E3DA5BE1A0E689851EDC3C88C6689FE5F28FF74C36F0630E1F84CE0E7E7";
         private const uint CallSite = 0x41C8; // "call luaL_loadbuffer" in loadstring
-        private const uint LoadBuffer = 0x3320;
+        public const uint LoadBuffer = 0x3320;
 
         // Must match struct report in loadguard.c.
         private const uint LoadBufferMarker = 0x5AFE0001, ReportMarker = 0x5AFE0002, KnownMarker = 0x5AFE0003;
@@ -76,30 +76,46 @@ namespace MiniLauncher.Services
         /// <param name="moduleBase">Where liblua.dll is loaded.</param>
         /// <param name="moduleHash">SHA-256 of the file it was loaded from.</param>
         /// <param name="allowGameFix">Lets the approved copy of the game's own fix run (Assets\start_announcement.bin).</param>
-        public static LoadGuard Install(IGameMemory memory, uint moduleBase, string moduleHash, bool allowGameFix)
+        /// <param name="next">What the guard calls with text it lets through: a <see cref="RoomGuard"/>, or null for
+        /// luaL_loadbuffer itself.</param>
+        public static LoadGuard Install(IGameMemory memory, uint moduleBase, string moduleHash, bool allowGameFix,
+            uint? next = null)
         {
-            if (!string.Equals(moduleHash, ModuleSha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"unknown {Module} version ({moduleHash})");
-            uint site = moduleBase + CallSite, target = moduleBase + LoadBuffer;
-            if (!memory.Read(site, 5).AsSpan().SequenceEqual(Call(site, target)))
-                throw new InvalidOperationException($"loadstring in {Module} has already been changed by something else");
+            CheckVersion(moduleHash);
+            uint site = UnchangedCallSite(memory, moduleBase);
 
-            byte[] block = Asset("loadguard.bin");
+            byte[] block = GameCode.Asset("loadguard.bin");
             uint report = memory.Allocate(ReportSize);
-            Replace(block, LoadBufferMarker, target);
-            Replace(block, ReportMarker, report);
-            byte[] fix = allowGameFix ? Asset("start_announcement.bin") : [];
+            GameCode.Replace(block, LoadBufferMarker, next ?? moduleBase + LoadBuffer);
+            GameCode.Replace(block, ReportMarker, report);
+            byte[] fix = allowGameFix ? GameCode.Asset("start_announcement.bin") : [];
             uint known = memory.Allocate(4 + fix.Length);
             memory.Write(known, [.. BitConverter.GetBytes(fix.Length), .. fix]);
-            Replace(block, KnownMarker, known);
+            GameCode.Replace(block, KnownMarker, known);
             uint code = memory.Allocate(block.Length);
             memory.Write(code, block);
             memory.MakeExecutable(code, block.Length);
 
             // Last, once everything it leads to is in place.
-            byte[] patch = Call(site, code);
+            byte[] patch = GameCode.Call(site, code);
             memory.PatchCode(site + 1, patch.AsSpan(1));
             return new LoadGuard(memory, site, report, patch);
+        }
+
+        /// <summary>Throws when the addresses here do not fit this liblua.dll.</summary>
+        public static void CheckVersion(string moduleHash)
+        {
+            if (!string.Equals(moduleHash, ModuleSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"unknown {Module} version ({moduleHash})");
+        }
+
+        /// <summary>The call in loadstring that the guards redirect. Throws when it has already been changed.</summary>
+        public static uint UnchangedCallSite(IGameMemory memory, uint moduleBase)
+        {
+            uint site = moduleBase + CallSite;
+            if (!memory.Read(site, 5).AsSpan().SequenceEqual(GameCode.Call(site, moduleBase + LoadBuffer)))
+                throw new InvalidOperationException($"loadstring in {Module} has already been changed by something else");
+            return site;
         }
 
         /// <summary>False when something in the game has undone or replaced the change.</summary>
@@ -139,32 +155,6 @@ namespace MiniLauncher.Services
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return Convert.ToHexString(SHA256.HashData(file));
-        }
-
-        private static byte[] Call(uint from, uint to)
-        {
-            var call = new byte[5];
-            call[0] = 0xE8;
-            BinaryPrimitives.WriteUInt32LittleEndian(call.AsSpan(1), unchecked(to - (from + 5)));
-            return call;
-        }
-
-        private static byte[] Asset(string name)
-        {
-            using var stream = typeof(LoadGuard).Assembly.GetManifestResourceStream(name)!;
-            var block = new byte[stream.Length];
-            stream.ReadExactly(block);
-            return block;
-        }
-
-        private static void Replace(byte[] block, uint marker, uint value)
-        {
-            var bytes = new byte[4];
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes, marker);
-            int at = block.AsSpan().IndexOf(bytes);
-            if (at < 0 || block.AsSpan(at + 1).IndexOf(bytes) >= 0)
-                throw new InvalidOperationException("loadguard.bin is damaged");
-            BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(at), value);
         }
     }
 }
