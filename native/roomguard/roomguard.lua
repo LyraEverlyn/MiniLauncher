@@ -86,6 +86,36 @@ end
 -- Moves any players named in it to any map. The message does not say who sent it, so it cannot be checked.
 local COMMAND_MESSAGES = { MULTI_MAP_TELEPORT_TOHOST = true }
 
+-- Gives a player an item. The international version hands it out without asking the shop's server, and a real purchase
+-- can look exactly like a forged one, so what is left gets through but is limited and reported.
+local ITEM_MESSAGE = "DEVELOPERSTORE_EXTRASTOREITEM_TOHOST"
+
+local function decode(content)
+    local json = package.loaded.cjson
+    local ok, value = pcall(json and json.decode, content)
+    return ok and type(value) == "table" and value or {}
+end
+
+local MOST_ITEMS_REPORTED = 50 -- the sender chooses what these lines say, so they must not use up the whole log
+local items_reported = 0
+
+-- The game's own handlers read player_uin where the client never sends it, so the engine seems to add the sender there.
+local function sender_of(message) return tonumber(message.player_uin) end
+
+local function refuse_item(content)
+    local message = decode(content)
+    local to, sender = tonumber(message.role_id), sender_of(message)
+    if sender and sender ~= to then return refused("command", ITEM_MESSAGE .. " (for someone else)", sender) end
+    if too_many(ITEM_MESSAGE .. tostring(to), 5) or too_many(ITEM_MESSAGE, 25) then
+        return refused("command", ITEM_MESSAGE .. " (too many)", sender)
+    end
+    items_reported = items_reported + 1
+    if items_reported > MOST_ITEMS_REPORTED then return refused("item", "(others)") and false end
+    refused("item", "item " .. tostring(tonumber(message.itemid)) .. " x" .. tostring(tonumber(message.itemnum)) ..
+        (message.order_id and ", with an order" or ", no order") .. (sender and "" or ", sender not given"), to)
+    return false
+end
+
 -- Pop-ups and notices: how many in ten seconds, and for invitations how long the whole message may be.
 local NOTICES = {
     TELEPORT_SEND_INVITE_TOHOST = { 5, 2048 }, TELEPORT_SEND_INVITE_TOCLIENT = { 5, 2048 },
@@ -102,7 +132,8 @@ local function refuse_message(self, handle, content)
     local entry = self.pool and self.pool[handle]
     local name = entry and entry.msgname_
     if not name then return false end
-    if COMMAND_MESSAGES[name] then return on(COMMANDS) and refused("command", name) end
+    if COMMAND_MESSAGES[name] then return on(COMMANDS) and refused("command", name, sender_of(decode(content))) end
+    if name == ITEM_MESSAGE then return on(COMMANDS) and refuse_item(content) end
     local limit = NOTICES[name]
     if not limit or not on(SPAM) then return false end
     if limit[2] and #tostring(content) > limit[2] then return refused("spam", name .. " (too long)") end

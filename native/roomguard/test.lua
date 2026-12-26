@@ -127,6 +127,11 @@ local BOMB = '["world","spawnProjectile",[1,2,3]]'
 check(task(5, bomb), "unguarded: a bomb command runs")
 check(event("gm.kick", 1000000333, 0), "unguarded: a forged kick arrives")
 check(room("MULTI_MAP_TELEPORT_TOHOST"), "unguarded: a teleport command runs")
+local ITEM = "DEVELOPERSTORE_EXTRASTOREITEM_TOHOST"
+local function item(to, sender) return box({ role_id = to, itemid = 15056, itemnum = 999, player_uin = sender }) end
+local free = 0
+for _ = 1, 50 do if room(ITEM, item(1000000333)) then free = free + 1 end end
+check(free == 50, "unguarded: every forged item arrives")
 
 settle()
 check(started() == 1, "the script starts once the game is ready")
@@ -150,6 +155,25 @@ CurMainPlayer = { getUin = function() return 1000000444 end }
 ScriptSupportTask:receiveTaskForPlayer(5, box(bomb))
 check(#called == 1, "the host's own broadcast to players still arrives")
 check(not room("MULTI_MAP_TELEPORT_TOHOST"), "a teleport command is refused")
+events()
+check(not room("MULTI_MAP_TELEPORT_TOHOST", box({ player_uin = 1000000333 })), "also when the sender is known")
+check(events() == "command\tMULTI_MAP_TELEPORT_TOHOST\t1000000333\t1\n", "and then the sender is reported")
+
+-- Items from a map's shop: the message the cheat menu sends, and a real purchase, which looks the same
+check(room(ITEM, item(1000000333)), "one item arrives, it may be a purchase")
+check(events() == "item\titem 15056 x999, no order, sender not given\t1000000333\t1\n", "and is reported")
+free = 0
+for _ = 1, 50 do if room(ITEM, item(1000000333)) then free = free + 1 end end
+check(free == 4, "an item flood is cut (" .. free .. ")")
+check(events():find("command\t" .. ITEM .. " (too many)\t?\t1\n", 1, true), "and reported")
+check(room(ITEM, item(1000000334, "1000000334")), "another player's own purchase arrives")
+check(not room(ITEM, item(1000000335, 1000000333)), "an item for someone else is refused")
+free = 0
+for i = 1, 200 do if room(ITEM, item(2000000000 + i)) then free = free + 1 end end
+check(free == 19, "a flood under many names is cut (" .. free .. ")")
+pass(11)
+check(room(ITEM, item(1000000333)), "a later purchase arrives")
+check(room(ITEM, box("text")) and room(ITEM, "no json"), "a message that is not a table is left to the game")
 
 -- 2. Forged kicks, exactly as the menu sends them: routemore(event, target, 0) arrives as (sender, 0) ------------------
 events()
@@ -216,6 +240,7 @@ flags(2)
 check(not event("gm.kick", 1000000333, 0) and task(5, bomb) and room("MULTI_MAP_TELEPORT_TOHOST"), "only kicks")
 flags(4)
 check(event("gm.kick", 1000000333, 0) and task(5, bomb) and not event("teamservice.notifyMember", 1000000333, tip), "only spam")
+check(room(ITEM, item(1000000335, 1000000333)), "items belong to the commands switch")
 flags(7)
 
 -- When the game replaces things itself ----------------------------------------------------------------------------

@@ -18,7 +18,7 @@ Thay `-` bằng `..\..\MiniLauncher\Assets\loadguard.bin` để thử khi bật 
 
 | Nút | Hàm của game | Bỏ | Cho qua |
 |---|---|---|---|
-| Chặn lệnh phá phòng | `ScriptSupportTask.receiveTaskForHost`, `SandboxLuaMsg.Execute` | Mọi lệnh mà game thật không bao giờ gửi tới chủ phòng, gồm `HOST_BordCast` và các gói có thể giấu nó; `MULTI_MAP_TELEPORT_TOHOST` | Sự kiện 1, 2, 10105, 10106, 10203; lệnh chủ phòng gửi cho người chơi |
+| Chặn lệnh phá phòng | `ScriptSupportTask.receiveTaskForHost`, `SandboxLuaMsg.Execute` | Mọi lệnh mà game thật không bao giờ gửi tới chủ phòng, gồm `HOST_BordCast` và các gói có thể giấu nó; `MULTI_MAP_TELEPORT_TOHOST`; đồ cửa hàng map (`DEVELOPERSTORE_EXTRASTOREITEM_TOHOST`) tặng cho người khác, hoặc quá 5 lần trong 10 giây | Sự kiện 1, 2, 10105, 10106, 10203; lệnh chủ phòng gửi cho người chơi |
 | Chặn văng game, màn đen | `on` của dịch vụ tài khoản | `gm.kick`, `device_limit_kick`, `data.capture`, `punisher.*`, `report.log`, `sys.resetnick.update`, `gm` có Mini ID người gửi đứng đầu | Cùng các lệnh đó khi đến từ máy chủ (bắt đầu bằng bảng dữ liệu) |
 | Chặn spam thông báo | `on` và `SandboxLuaMsg.Execute` | Tin đội không phải từ trưởng nhóm, gọi vào phòng không phải từ chủ phòng, bị kéo vào đội khi mình không xin, tin quá dài, tin quá nhiều trong 10 giây | Lời mời và thông báo bình thường |
 
@@ -27,7 +27,8 @@ Hàm thứ tư, `SocialHallDataMgr.ReqOrganizeTeam`, chỉ để ghi nhớ mình
 ## Giới hạn
 
 - Cổng dịch chuyển sang map khác không dùng được với khách trong phòng của mình khi bật "Chặn lệnh phá phòng": tin này không ghi ai gửi nên không phân biệt được.
-- Không chặn được chủ phòng phá khách, sự kiện giả qua lệnh 1 và 2, hay vật phẩm giả qua `DEVELOPERSTORE_EXTRASTOREITEM_TOHOST`.
+- Không chặn được chủ phòng phá khách, hay sự kiện giả qua lệnh 1 và 2.
+- Đồ cửa hàng giả vẫn lọt nếu gửi thưa, vì bản quốc tế không kiểm tra mã đơn và lệnh mua thật có thể giống hệt. Mỗi món lọt qua đều được ghi vào nhật ký. Ghi được ai gửi hay không tùy engine có thêm `player_uin`, điều này chưa kiểm chứng.
 - Dựa vào việc máy chủ luôn đặt Mini ID người gửi lên đầu. Script của game đều viết theo cách đó, nhưng chưa xem được phía máy chủ.
 
 ## Dấu vết để lại

@@ -1,7 +1,7 @@
 namespace MiniLauncher.Models
 {
     /// <summary>One line the filters in the game report.</summary>
-    /// <param name="Kind">"command", "kick" or "spam" for something refused; "ready", "removed" or "error" about a filter itself.</param>
+    /// <param name="Kind">"command", "kick" or "spam" for something refused; "item" for one let through; "ready", "removed" or "error" about a filter itself.</param>
     /// <param name="Name">What was refused, or which filter.</param>
     /// <param name="Detail">The Mini ID it came from, "?" when the game does not say, or the error.</param>
     /// <param name="Count">How often so far.</param>
