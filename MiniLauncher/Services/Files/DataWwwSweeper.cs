@@ -11,6 +11,9 @@ namespace MiniLauncher.Services
     /// uses to re-run itself on every launch. Such a file is quarantined (moved out, kept for review); the game then
     /// falls back to the original inside its own package.
     ///
+    /// <para>The China client is different: it downloads updated modules (res.Developer.data2 and others) into its own
+    /// <c>data\www</c>. This launcher does not start that client, so there only the core startup names are taken.</para>
+    ///
     /// <para>Limits (by design): this cleans up BEFORE a launch; it does NOT stop a payload written DURING play
     /// — that needs the in-game patch. The known-good set was observed on one machine, so matches are
     /// quarantined (reversible), never deleted.</para>
@@ -20,6 +23,13 @@ namespace MiniLauncher.Services
         // The one cache file the game writes to data\www itself (every SaveWWWFile call uses the name "conn"). It is
         // downloaded and rewritten at each start.
         private const string OwnCacheFile = "conn.data2";
+
+        // The China client's data folder, and the names still quarantined there: no update of its was seen to use them.
+        private const string ChinaDataFolder = "miniworddata110";
+        private static readonly HashSet<string> CoreModules = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "json", "errorcode", "errorcodetostring", "config", "threadpool", "container",
+        };
 
         // LoadWWWFile runs a file with one of these extensions, whatever module it is named after.
         private static readonly HashSet<string> ExecutedExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -66,7 +76,9 @@ namespace MiniLauncher.Services
                 if (string.IsNullOrEmpty(dataDir)) continue;
 
                 // 1. data\www auto-run cache (our own name/extension rule).
-                SweepTree(Path.Combine(dataDir, "data", "www"), IsSuspicious, quarantine, log, quarantined);
+                bool china = Path.GetFileName(Path.TrimEndingDirectorySeparator(dataDir))
+                    .Equals(ChinaDataFolder, StringComparison.OrdinalIgnoreCase);
+                SweepTree(Path.Combine(dataDir, "data", "www"), p => IsSuspicious(p, china), quarantine, log, quarantined);
 
                 // 2. the loose main-VM loader subtrees (shared watchdog rules).
                 foreach (string rel in LoaderSubtrees)
@@ -107,14 +119,15 @@ namespace MiniLauncher.Services
 
         /// <summary>
         /// A file in <c>data\www</c> is suspicious if it is a program/script, or a cache file the game would run that
-        /// is not the one it saves there itself (conn.data2).
+        /// is not the one it saves there itself (conn.data2). For the China client, only the core startup names count.
         /// </summary>
-        public static bool IsSuspicious(string path)
+        public static bool IsSuspicious(string path, bool china = false)
         {
             string ext = Path.GetExtension(path);
             if (ProgramExtensions.Contains(ext)) return true;
-            return ExecutedExtensions.Contains(ext)
-                && !Path.GetFileName(path).Equals(OwnCacheFile, StringComparison.OrdinalIgnoreCase);
+            if (!ExecutedExtensions.Contains(ext)) return false;
+            if (china) return CoreModules.Contains(Path.GetFileNameWithoutExtension(path));
+            return !Path.GetFileName(path).Equals(OwnCacheFile, StringComparison.OrdinalIgnoreCase);
         }
     }
 }
