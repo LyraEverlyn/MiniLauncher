@@ -54,6 +54,7 @@ namespace MiniLauncher.Services
             // are rented by anyone — so if the lobby is refused again with a different 165.154.193.x address,
             // read it from the log and add that one too.
             "165.154.193.156/32",
+            "47.88.17.148/32",  // map upload on :8080, listed under upload_org_url in the publisher's version.lua
         ];
 
         /// <summary>Hostnames resolved to their current IPs each time strict mode is enabled.</summary>

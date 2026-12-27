@@ -20,6 +20,10 @@ namespace MiniLauncher.Views
             InviteBlockCheckBox.IsChecked = LockdownSettings.InviteBlockOn;
             FriendListCheckBox.IsChecked = LockdownSettings.FriendListOn;
             LoadGuardCheckBox.IsChecked = LockdownSettings.LoadGuardOn;
+            var room = LockdownSettings.RoomFilters;
+            RoomCommandsCheckBox.IsChecked = room.HasFlag(RoomFilters.Commands);
+            RoomKicksCheckBox.IsChecked = room.HasFlag(RoomFilters.Kicks);
+            RoomSpamCheckBox.IsChecked = room.HasFlag(RoomFilters.Spam);
             ReadFenceCheckBox.IsChecked = LockdownSettings.ReadFenceOn;
             ReadBlockCheckBox.IsChecked = SensitiveFolderGuard.HasBlocks();
             RefreshProtection();
@@ -33,6 +37,10 @@ namespace MiniLauncher.Views
             else if (sender == FriendListCheckBox) LockdownSettings.FriendListOn = FriendListCheckBox.IsChecked == true;
             else if (sender == ReadFenceCheckBox) LockdownSettings.ReadFenceOn = ReadFenceCheckBox.IsChecked == true;
             else if (sender == LoadGuardCheckBox) LockdownSettings.LoadGuardOn = LoadGuardCheckBox.IsChecked == true;
+            else if (sender == RoomCommandsCheckBox || sender == RoomKicksCheckBox || sender == RoomSpamCheckBox)
+                LockdownSettings.RoomFilters = (RoomCommandsCheckBox.IsChecked == true ? RoomFilters.Commands : 0) |
+                    (RoomKicksCheckBox.IsChecked == true ? RoomFilters.Kicks : 0) |
+                    (RoomSpamCheckBox.IsChecked == true ? RoomFilters.Spam : 0);
             RefreshProtection();
         }
 
