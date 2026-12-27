@@ -140,7 +140,23 @@ for _, name in ipairs({ "events", "tasks", "messages", "requests" }) do check(lo
 
 -- 1. Commands to the host -----------------------------------------------------------------------------------------
 check(not task(5, bomb, BOMB), "a bomb command is refused")
-check(events() == "command\tworld.spawnProjectile\t1000000333\t1\n", "the refusal names the command and the sender")
+local bomb_log = events()
+check(bomb_log:find("command\tworld.spawnProjectile\t1000000333\t1\n", 1, true), "the refusal names the command and the sender")
+check(bomb_log:find("trace\treceived world.spawnProjectile, by scriptsupporttask.lua:%d+ < test.lua:%d+[^\n]*, data %[\"world\"[^\n]*\t1000000333\t1\n"), "and where it came from: " .. bomb_log)
+task(5, bomb, BOMB)
+check(not events():find("trace", 1, true), "but only once")
+local network = coroutine.wrap(SSTaskReceiveForHost)
+network(1000000333, 5, '["chat","sendChat",["hi"]]')
+check(events():find("trace\treceived chat.sendChat, by scriptsupporttask.lua:%d+, data "), "one from the network has only the receiving function")
+local crossed
+WorldMgr = { syncSSTaskToHost = function(_, id) crossed = id return true end }
+ScriptSupportCtrl.tableToJson = ScriptSupportCtrl.tableToJson or function(_, t) return box(t) end
+check(ScriptSupportTask:reportTaskToHost(5, { "chat", "sendChat", { "la la\tla" } }) and crossed == 5, "a command leaving this game is not stopped")
+local sent_log = events()
+check(sent_log:find("trace\tsent by this game chat.sendChat, by test.lua:%d+[^\n]*, data la la la\tthis PC\t1\n"), "but is traced: " .. sent_log)
+ScriptSupportTask:reportTaskToHost(2, { "answer", {} })
+check(crossed == 2 and events() == "", "the game's own reports are not traced")
+WorldMgr = nil
 check(not task(3, { ["5"] = { bomb } }), "a bomb hidden in a bundle is refused")
 check(not task(4, { { i = 5, p = bomb } }), "a bomb hidden in a packed message is refused")
 check(not task(10011, { 5 }) and not task(10107, {}), "a task only a host sends is refused")

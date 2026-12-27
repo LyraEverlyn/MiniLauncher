@@ -71,6 +71,30 @@ end
 -- is only ever sent the other way, from the host to the players. So are the bundles (3, 4) that could hide one.
 local FROM_CLIENT = { [1] = true, [2] = true, [10105] = true, [10106] = true, [10203] = true }
 
+-- Which Lua code led here, nearest first. A message from the network has none: only the game's own receiving function.
+local function callers()
+    local getinfo, found = debug and debug.getinfo, {}
+    for level = 2, 40 do
+        local info = getinfo and getinfo(level, "Sl")
+        if not info or #found == 4 then break end
+        if info.what ~= "C" and not info.short_src:find("MiniLauncher", 1, true) then
+            found[#found + 1] = sub(match(info.short_src, "[^/\\]*$"), 1, 30) .. ":" .. info.currentline
+        end
+    end
+    return #found > 0 and table.concat(found, " < ") or "no Lua code"
+end
+
+local MOST_TRACED = 20
+local traced, traces = {}, 0
+
+-- Once for each kind of command: where it came from and how it starts, to tell a forged one from the game's own.
+local function trace(way, what, text, who)
+    if traced[way .. what] or traces >= MOST_TRACED then return end
+    traced[way .. what], traces = true, traces + 1
+    local line = way .. " " .. sub(what, 1, 50) .. ", by " .. callers() .. ", data " .. sub(tostring(text), 1, 70)
+    report("trace\t" .. sub(line:gsub("%c", " "), 1, 215) .. "\t" .. sub(tostring(who), 1, 20), 1)
+end
+
 local function refuse_task(_, player, task, json)
     if FROM_CLIENT[tonumber(task)] or not on(COMMANDS) then return false end
     local what = "task " .. tostring(task)
@@ -78,7 +102,17 @@ local function refuse_task(_, player, task, json)
         local service, method = match(tostring(json), '^%s*%[%s*"([%w_]+)"%s*,%s*"([%w_]+)"')
         what = service and service .. "." .. method or "HOST_BordCast"
     end
+    pcall(trace, "received", what, json, player)
     return refused("command", what, player)
+end
+
+-- The same commands leaving this game: only watched, never stopped. The game itself does not send them to a host.
+local function note_sent(_, task, data)
+    if FROM_CLIENT[tonumber(task)] or not on(COMMANDS) then return false end
+    local list = type(data) == "table" and data or {}
+    local first = type(list[3]) == "table" and list[3][1] or ""
+    trace("sent by this game", tostring(list[1]) .. "." .. tostring(list[2]), first, "this PC")
+    return false
 end
 
 -- Room messages ---------------------------------------------------------------------------------------------------
@@ -267,6 +301,7 @@ local function step()
     local account, classes = rawget(_G, "AccountManager"), rawget(_G, "ClassList")
     install("events", type(account) == "table" and account.service, "on", refuse_event)
     install("tasks", rawget(_G, "ScriptSupportTask"), "receiveTaskForHost", refuse_task)
+    install("sent", rawget(_G, "ScriptSupportTask"), "reportTaskToHost", note_sent)
     install("messages", rawget(_G, "SandboxLuaMsg"), "Execute", refuse_message)
     install("requests", type(classes) == "table" and rawget(classes, "SocialHallDataMgr"), "ReqOrganizeTeam", note_request)
 end
