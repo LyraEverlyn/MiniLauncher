@@ -178,6 +178,7 @@ namespace MiniLauncher.Services
                 case "kick": context.Log.Attack($"FORGED KICK REFUSED: {line.Name}, {from}{times}"); break;
                 case "spam": context.Log.Warn($"Room guard dropped a notice: {line.Name}, {from}{times}"); break;
                 case "item": context.Log.Info($"Room guard let a shop item through: {line.Name}, for Mini ID {line.Detail}{times}"); break;
+                case "trace": context.Log.Warn($"Room guard trace: {line.Name} (sender {line.Detail})"); break;
                 case "ready":
                     // Again and again when the game replaces its own functions; once is enough in the log.
                     if (process.RoomReady.Add(line.Name))
