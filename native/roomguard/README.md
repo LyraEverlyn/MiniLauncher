@@ -3,7 +3,7 @@
 Ba bộ lọc launcher đặt vào bộ nhớ game khi bật các nút trong nhóm "Chống phá trong game". Không sửa file nào của game; tắt game là hết.
 
 - `roomguard.c`: khối mã nhỏ đứng ở cùng một lệnh gọi với `loadguard`. Nó chỉ làm một việc: chạy `roomguard.lua` một lần trong Lua của game, rồi chuyển lời giữa script và launcher.
-- `roomguard.lua`: các bộ lọc. Thay tối đa bốn hàm Lua của game trong bộ nhớ.
+- `roomguard.lua`: các bộ lọc. Thay tối đa năm hàm Lua của game trong bộ nhớ.
 - `build.sh`: tạo lại `MiniLauncher/Assets/roomguard.bin`. Cần `gcc-mingw-w64-i686`.
 - `test.c`, `test.lua`: thử trên `liblua.dll` thật và script đã giải mã của game, trong một chương trình riêng, không đụng tới game. Các file đó là của game nên không có trong repo.
 
@@ -24,6 +24,8 @@ Thay `-` bằng `..\..\MiniLauncher\Assets\loadguard.bin` để thử khi bật 
 
 Hàm thứ tư, `SocialHallDataMgr.ReqOrganizeTeam`, chỉ để ghi nhớ mình đã xin vào đội của ai.
 
+Hàm thứ năm, `ScriptSupportTask.reportTaskToHost`, chỉ để ghi lại: nếu chính game này gửi đi một lệnh mà game thật không bao giờ gửi, nhật ký có dòng "Room guard trace: sent by this game" kèm đoạn mã đã gọi. Mỗi loại lệnh bị bỏ cũng được ghi một lần kèm nơi phát và một đoạn nội dung. "no Lua code" hay chỉ có `scriptsupporttask.lua` nghĩa là lệnh do engine đưa vào, thường là từ mạng.
+
 ## Giới hạn
 
 - Cổng dịch chuyển sang map khác không dùng được với khách trong phòng của mình khi bật "Chặn lệnh phá phòng": tin này không ghi ai gửi nên không phân biệt được.
@@ -33,4 +35,4 @@ Hàm thứ tư, `SocialHallDataMgr.ReqOrganizeTeam`, chỉ để ghi nhớ mình
 
 ## Dấu vết để lại
 
-Launcher không che giấu gì, nên anti-cheat của game có thể thấy: 4 byte bị đổi trong `loadstring` của `liblua.dll`; các vùng nhớ mới, trong đó có vùng chạy được không thuộc file nào; tối đa bốn hàm Lua có nguồn là `MiniLauncher`; một bộ hẹn giờ trong `threadpool`; và launcher mở tiến trình game với quyền ghi bộ nhớ. Vì vậy có thể bị khoá acc.
+Launcher không che giấu gì, nên anti-cheat của game có thể thấy: 4 byte bị đổi trong `loadstring` của `liblua.dll`; các vùng nhớ mới, trong đó có vùng chạy được không thuộc file nào; tối đa năm hàm Lua có nguồn là `MiniLauncher`; một bộ hẹn giờ trong `threadpool`; và launcher mở tiến trình game với quyền ghi bộ nhớ. Vì vậy có thể bị khoá acc.
