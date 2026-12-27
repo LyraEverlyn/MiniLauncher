@@ -93,6 +93,23 @@ public sealed class DataWwwSweeperTests : IDisposable
         Assert.Equal(bad, swept[0]);
     }
 
+    [Theory]
+    [InlineData("miniworddata110", "res.Developer.data2", false)]
+    [InlineData("miniworddata110", "account_def.data2", false)]
+    [InlineData("miniworddata110", "config.data2", true)]
+    [InlineData("miniworddata410", "res.Developer.data2", true)]
+    public void KeepsTheModulesTheChinaClientDownloads(string folder, string name, bool taken)
+    {
+        string dataDir = Path.Combine(_root, folder);
+        string www = Path.Combine(dataDir, "data", "www", "server", "81152");
+        Directory.CreateDirectory(www);
+        string file = Path.Combine(www, name);
+        File.WriteAllText(file, "module");
+        var swept = DataWwwSweeper.Sweep(new[] { dataDir }, Quarantine, (_, _) => { });
+        Assert.Equal(taken, swept.Contains(file));
+        Assert.Equal(!taken, File.Exists(file));
+    }
+
     [Fact]
     public void DoesNothingWhenThereIsNoWwwCache()
     {
