@@ -47,6 +47,10 @@ public sealed class DataWwwSweeperTests : IDisposable
     [InlineData("errorcodetostring.data2")]
     [InlineData("threadpool.data2")]
     [InlineData("container.data2")]
+    [InlineData("res.Developer.data2")]
+    [InlineData("res.policyAgeControl.data2")]
+    [InlineData("res.policyagecontrol.data")]
+    [InlineData("client.data2")]
     public void QuarantinesAnAutoRunLoaderOverride(string name)
     {
         string www = MakeWww();
@@ -148,7 +152,9 @@ public sealed class DataWwwSweeperTests : IDisposable
     [Theory]
     [InlineData("config.data2", true)]
     [InlineData("conn.data2", false)]
-    [InlineData("foo.data2", false)]      // unknown stem, not an auto-run loader
+    [InlineData("CONN.DATA2", false)]
+    [InlineData("conn.data", true)]       // the game never writes this one, but would run it
+    [InlineData("foo.data2", true)]       // the game never writes it, so it does not belong here
     [InlineData("config.txt", false)]     // loader stem but not an executed extension
     [InlineData("anything.exe", true)]
     [InlineData("readme.txt", false)]
