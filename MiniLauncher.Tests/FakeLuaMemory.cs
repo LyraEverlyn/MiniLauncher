@@ -16,9 +16,17 @@ internal sealed class FakeLuaMemory : IGameMemory
     public List<uint> Executable { get; } = [];
     public List<(uint Address, int Length)> Patches { get; } = [];
 
-    public FakeLuaMemory() => Write(Site, [0xE8, 0x53, 0xF1, 0xFF, 0xFF]); // as in the real file
+    public const uint EngineBase = 0x10000000, EngineSite = EngineBase + 0x1553D73;
+    public bool EngineLoaded;
+
+    public FakeLuaMemory()
+    {
+        Write(Site, [0xE8, 0x53, 0xF1, 0xFF, 0xFF]); // both as in the real files
+        Write(EngineSite, [0xE8, 0xE8, 0xF8, 0xFF, 0xFF]);
+    }
     public (uint Base, string Path)? FindModule(string fileName) =>
-        Loaded && fileName == "liblua.dll" ? (Base, "liblua.dll") : null;
+        Loaded && fileName == "liblua.dll" ? (Base, "liblua.dll")
+        : EngineLoaded && fileName == "libSandBoxEngine.dll" ? (EngineBase, "libSandBoxEngine.dll") : null;
     public Action<uint, int>? AfterRead;
     public byte[] Read(uint address, int length)
     {

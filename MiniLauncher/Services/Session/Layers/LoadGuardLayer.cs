@@ -42,6 +42,8 @@ namespace MiniLauncher.Services
             public IGameMemory Memory => memory;
             public LoadGuard? Guard;
             public RoomGuard? Room;
+            public SenderCheck? Senders;
+            public bool NoSenders;
             public readonly HashSet<string> RoomReady = [];
             public bool GaveUp;
             public int Checked, GameFixes;
@@ -142,7 +144,9 @@ namespace MiniLauncher.Services
                 if (process.Guard is { } guard) CheckCode(context, pid, process, guard);
                 if (process.Room is { } room)
                 {
-                    room.SetFilters(_roomFilters(), _kickAfter());
+                    RoomFilters filters = _roomFilters();
+                    CheckSenders(context, pid, process, room, filters.HasFlag(RoomFilters.AutoKick));
+                    room.SetFilters(filters, _kickAfter());
                     foreach (var line in room.TakeEvents()) Report(context, pid, process, line);
                 }
                 if (process.Guard?.IsInPlace() ?? process.Room!.IsInPlace()) return;
@@ -154,6 +158,31 @@ namespace MiniLauncher.Services
                 // Reading fails once the process is exiting, which the next step sees as a missing process.
                 process.GaveUp = true;
                 context.Log.Info($"Code guard stopped reading pid {pid}: {ex.Message}");
+            }
+        }
+
+        // Only while the auto-kick is on. Without it the script cannot tell who sent a command, and so kicks nobody.
+        private void CheckSenders(SessionContext context, uint pid, Watched process, RoomGuard room, bool on)
+        {
+            if (process.NoSenders) return;
+            try
+            {
+                if (process.Senders is { } check)
+                {
+                    if (!check.IsInPlace()) throw new InvalidOperationException("the game undid the change");
+                    check.Set(on);
+                }
+                else if (on && process.Memory.FindModule(SenderCheck.Module) is { } module)
+                {
+                    process.Senders = SenderCheck.Install(process.Memory, module.Base, _hashOf(module.Path), room.Senders);
+                    context.Log.Info($"Auto-kick can tell who really sends a command (pid {pid})");
+                }
+            }
+            catch (Exception ex)
+            {
+                process.NoSenders = true;
+                context.Log.Warn($"Auto-kick is not working, the sender of a command cannot be checked: {ex.Message}");
+                context.View.Warn("Tự kick không hoạt động vì không kiểm tra được người gửi. Lệnh phá phòng vẫn bị chặn. Xem Nhật ký.");
             }
         }
 

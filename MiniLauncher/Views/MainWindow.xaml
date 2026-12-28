@@ -168,7 +168,7 @@
                                           Style="{StaticResource SwitchRow}"
                                           Content="Tự kick người phá liên tục"
                                           Tag="Chỉ khi bạn làm chủ phòng. Cần bật Chặn lệnh phá phòng."
-                                          ToolTip="Kick người có lệnh bị chặn dồn dập trong ít nhất 3 giây khác nhau. Tự ngưng 5 phút nếu có lệnh mang chính Mini ID của bạn, vì khi đó có người đang giả mã. Mini ID người gửi giả được, nên kẻ phá có thể mạo danh làm người khác bị kick nhầm. Sửa bộ nhớ game, có thể bị khoá acc."
+                                          ToolTip="Kick người có lệnh bị chặn dồn dập trong ít nhất 3 giây khác nhau. Launcher so Mini ID trong lệnh với kết nối thật nên kẻ mạo danh mới là người bị kick. Không xác định được người gửi, ví dụ phòng đi qua máy trung gian của game, thì không kick ai. Sửa bộ nhớ game, có thể bị khoá acc."
                                           Click="Protection_Click"/>
                                 <Button x:Name="RoomKickAfterButton" Style="{StaticResource SmallButton}"
                                         HorizontalAlignment="Left" Margin="0,0,0,12"

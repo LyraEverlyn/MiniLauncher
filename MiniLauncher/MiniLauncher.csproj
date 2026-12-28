@@ -38,6 +38,7 @@
     <EmbeddedResource Include="Assets\loadguard.bin" LogicalName="loadguard.bin" />
     <!-- Built from native\roomguard by build.sh, and the script it runs -->
     <EmbeddedResource Include="Assets\roomguard.bin" LogicalName="roomguard.bin" />
+    <EmbeddedResource Include="Assets\sendercheck.bin" LogicalName="sendercheck.bin" />
     <EmbeddedResource Include="..\native\roomguard\roomguard.lua" LogicalName="roomguard.lua" />
     <!-- The one piece of code the guard lets run; see native\loadguard\README.md -->
     <EmbeddedResource Include="Assets\start_announcement.bin" LogicalName="start_announcement.bin" />

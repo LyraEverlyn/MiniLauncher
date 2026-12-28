@@ -281,17 +281,23 @@ AccountManager.requestRoomKickPlayer = function(_, uin) calls[#calls + 1] = "kic
 -- `each` refused commands a second for some seconds, then what was asked of the game
 local BAD, GOOD = 1336960787, 1000000334
 local bomb_box = box(bomb)
-local function spam(uin, each, seconds)
+-- A command as the engine delivers it: the packet first, then the call with the ID the packet carried.
+local TASK = 0x178A
+local function command(claimed, from)
+    receive(claimed, from or claimed, TASK)
+    SSTaskReceiveForHost(claimed, 5, BOMB .. bomb_box)
+end
+local function spam(uin, each, seconds, from)
     calls = {}
     for _ = 1, seconds do
-        for _ = 1, each do SSTaskReceiveForHost(uin, 5, BOMB .. bomb_box) end
+        for _ = 1, each do command(uin, from) end
         pass(1)
     end
     pass(2)
     return table.concat(calls, ", ")
 end
 local KICKED = "tell 0 " .. BAD .. ", kick " .. BAD
-local function fresh() flags(1) pass(12) flags(1 + 8 + 20 * 256) in_room(BAD, GOOD) pass(1) events() end
+local function fresh() later(20) flags(1) pass(12) flags(1 + 8 + 20 * 256) in_room(BAD, GOOD) pass(1) events() end
 
 flags(1) in_room(BAD, GOOD) pass(2)
 check(spam(BAD, 50, 5) == "" and present[BAD], "with the switch off nobody is kicked")
@@ -316,7 +322,7 @@ fresh()
 flags(1 + 8 + 100 * 256)
 check(spam(BAD, 7, 9) == "", "the limit can be raised")
 fresh()
-SSTaskReceiveForHost(BAD, 5, BOMB)
+command(BAD)
 check(spam(GOOD, 2, 3) == "", "players are counted apart")
 fresh() present[BAD] = nil
 check(spam(BAD, 50, 5) == "", "somebody who is not in the room is not kicked")
@@ -336,11 +342,11 @@ for _ = 1, 5 do for _ = 1, 20 do room(ITEM, item(GOOD, BAD)) room("MULTI_MAP_TEL
 calls = {} pass(2)
 check(#calls == 0 and present[BAD], "an ID written inside a message does not count")
 fresh()
-for _ = 1, 3 do for _ = 1, 10 do SSTaskReceiveForHost(BAD, 5, BOMB) end now = now + 1 end
+for _ = 1, 3 do for _ = 1, 10 do command(BAD) end now = now + 1 end
 flags(1) calls = {} pass(3)
 check(#calls == 0, "switching it off stops a kick that is due")
 fresh()
-for _ = 1, 3 do for _ = 1, 10 do SSTaskReceiveForHost(BAD, 5, BOMB) end pass(1) end
+for _ = 1, 3 do for _ = 1, 10 do command(BAD) end pass(1) end
 calls = {} in_game = false pass(3) in_game = true
 check(#calls == 0, "leaving the room drops a kick under way")
 fresh()
@@ -349,15 +355,41 @@ check(spam(BAD, 7, 4) == KICKED, "a kick the game ignores is not repeated at onc
 pass(3)
 check(events():find("autokick\tstill in the room or back again\t" .. BAD, 1, true), "and is reported")
 fresh()
-check(not task(5, bomb, BOMB) and spam(ME, 1, 1) == "" and events():find("autokick\tpaused", 1, true), "a command under the host's own ID pauses it")
-check(spam(BAD, 50, 5) == "" and present[BAD], "so a forged ID gets nobody kicked")
-pass(300) in_room(BAD) 
-check(spam(BAD, 7, 4) == KICKED, "until five minutes have passed")
+local before = receive(1, 1, 7)
+check(receive(1, 1, 7) == before + 1 and before > 0, "every packet still reaches the game, unchanged")
+check(spam(GOOD, 7, 4, BAD) == KICKED and present[GOOD], "whoever uses another player's ID is the one kicked")
+local forged_log = events()
+check(forged_log:find("autokick\tsends commands under the ID " .. GOOD .. ", real ID\t" .. BAD, 1, true), "and named: " .. forged_log)
+fresh() present[ME] = true
+check(spam(ME, 7, 4, BAD) == KICKED and present[ME], "also when it is the host's ID")
+fresh()
+for _ = 1, 4 do receive(GOOD, GOOD, TASK) end
+check(spam(GOOD, 7, 4, BAD) == KICKED and present[GOOD], "even while that player sends their own reports")
+fresh()
+for i = 1, 200 do receive(3000 + i, BAD, TASK) end
+receive(GOOD, GOOD, TASK)
+check(spam(GOOD, 7, 4, BAD) == KICKED and present[GOOD], "making up many IDs does not hide it")
+fresh()
+for i = 1, 200 do receive(3000 + i, BAD, 0x178B) end
+check(spam(GOOD, 7, 4) == "tell 0 " .. GOOD .. ", kick " .. GOOD, "other messages are not noted")
+fresh() events()
+check(spam(BAD, 50, 5, 77) == "" and present[BAD], "through a relay the sender is unknown, so nobody is kicked")
+check(events():find("autokick\tnot kicked, no player here has the ID\t77", 1, true), "and that is reported")
+fresh()
+calls = {}
+for _ = 1, 5 do for _ = 1, 50 do SSTaskReceiveForHost(BAD, 5, BOMB) end pass(1) end
+pass(2)
+check(#calls == 0 and present[BAD], "without the sender check nobody is kicked")
+check(events():find("autokick\tcannot tell who sends commands under the ID\t" .. BAD, 1, true), "and that is reported too")
+fresh()
+receive(BAD, BAD, TASK) later(11) calls = {}
+for _ = 1, 5 do for _ = 1, 9 do SSTaskReceiveForHost(BAD, 5, BOMB) end pass(1) end
+check(#calls == 0, "what was noted long ago no longer counts")
 fresh() in_room(BAD, ME)
 AccountManager.getUin = function() return tostring(ME) end
 check(spam(ME, 50, 5) == "" and present[ME], "the host is never kicked, however many commands carry their ID")
 AccountManager.getUin = function() return ME end
-pass(300) fresh()
+fresh()
 AccountManager.getUin = function() error("gone") end
 check(spam(BAD, 50, 5) == "" and not task(5, bomb, BOMB), "when the kick breaks, commands are still refused")
 check(events():find("error\tautokick\t", 1, true), "and the launcher is told")

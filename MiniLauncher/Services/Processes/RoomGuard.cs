@@ -28,9 +28,11 @@ namespace MiniLauncher.Services
             0x2330, // lua_settop
             0x2520, // lua_tolstring
             0x1CB0, // lua_pushinteger
+            0x24D0, // lua_tointeger
         ];
-        private const int ScriptOffset = 36, FlagsOffset = 44, TotalOffset = 60, NameOffset = 64, HeaderSize = 80;
+        private const int SendersOffset = 40, ScriptOffset = 44, FlagsOffset = 52, TotalOffset = 68, NameOffset = 72, HeaderSize = 88;
         private const int Slots = 64, SlotSize = 256, SlotHeader = 8;
+        private const int SendersSize = 14084; // struct senders in senders.h
         private const int RoomSize = HeaderSize + Slots * SlotSize;
 
         private readonly IGameMemory _memory;
@@ -40,11 +42,14 @@ namespace MiniLauncher.Services
         private uint _flags;
         private uint _seen;
 
-        private RoomGuard(IGameMemory memory, uint room, uint entry, uint flags) =>
-            (_memory, _room, Entry, _flags) = (memory, room, entry, flags);
+        private RoomGuard(IGameMemory memory, uint room, uint entry, uint senders, uint flags) =>
+            (_memory, _room, Entry, Senders, _flags) = (memory, room, entry, senders, flags);
 
         /// <summary>Where the block starts. It takes the arguments of luaL_loadbuffer and passes them on.</summary>
         public uint Entry { get; }
+
+        /// <summary>Where the script looks up who really sent a command. Empty until <see cref="SenderCheck"/> fills it.</summary>
+        public uint Senders { get; }
 
         /// <summary>
         /// Puts the block into the game's memory. Nothing calls it yet: give <see cref="Entry"/> to
@@ -62,6 +67,8 @@ namespace MiniLauncher.Services
 
             var header = new byte[HeaderSize];
             for (int i = 0; i < Functions.Length; i++) Put(header, i * 4, moduleBase + Functions[i]);
+            uint senders = memory.Allocate(SendersSize);
+            Put(header, SendersOffset, senders);
             Put(header, ScriptOffset, scriptAt);
             Put(header, ScriptOffset + 4, (uint)script.Length);
             Put(header, FlagsOffset, Flags(filters, kickAfter));
@@ -74,7 +81,7 @@ namespace MiniLauncher.Services
             uint code = memory.Allocate(block.Length);
             memory.Write(code, block);
             memory.MakeExecutable(code, block.Length);
-            return new RoomGuard(memory, room, code, Flags(filters, kickAfter));
+            return new RoomGuard(memory, room, code, senders, Flags(filters, kickAfter));
         }
 
         // The filters in the low byte, above them how many refused commands in ten seconds get a player kicked.

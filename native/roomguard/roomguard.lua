@@ -1,7 +1,9 @@
 -- Runs once inside the game, started by roomguard.c. Puts three filters in front of the functions that receive messages
 -- from other players. Nothing here changes a game file, and with every filter off the game's own functions are put back.
 -- Returns false while the game is still starting, so that it is tried again.
-local bridge = ... -- bridge(line) reports to the launcher; every call returns the filters that are on
+-- bridge(line) reports to the launcher; every call returns the filters that are on. origin(id) says which connection the
+-- room tasks under that ID came over in the last ten seconds: the ID itself, another ID that forged it, or 0 for unknown.
+local bridge, origin = ...
 local COMMANDS, KICKS, SPAM, AUTO_KICK = 1, 2, 4, 8 -- as in RoomGuard.cs
 
 local type, tostring, tonumber, pairs, pcall, rawget, rawset = type, tostring, tonumber, pairs, pcall, rawget, rawset
@@ -76,23 +78,26 @@ end
 local function is_room_host(uin) return ClientCurGame and ClientCurGame:getHostUin() == uin end
 
 local MIN_SECONDS = 3       -- the commands must be spread over this many different seconds: one burst is not enough
-local FORGERY_PAUSE = 300
 local KICK_AGAIN_AFTER = 10
 local me                    -- this player's Mini ID
 local senders, sender_count = {}, 0
 local kicks = {}            -- Mini ID -> { at, stage }
-local paused_until = 0
+local reported, reports = {}, 0
 
--- Counts only the sender the engine names. IDs written inside a message are chosen by whoever sent it.
+local function report_once(line, uin)
+    if reported[line .. uin] or reports >= 50 then return end
+    reported[line .. uin], reports = true, reports + 1
+    report("autokick\t" .. line .. "\t" .. uin, 1)
+end
+
+-- The ID a command arrives under is written by the sender, so it may be somebody else's. origin() knows which
+-- connection used it, and that is who gets counted. Commands that cannot be traced count for nobody.
 local function count_refused(player)
-    local after, uin, now = kick_after(), tonumber(player), time()
-    if not after or not uin or uin <= 0 then return end
-    if uin == me then
-        -- The host's own game does not send these, so somebody uses a false ID and could get anyone kicked.
-        if now >= paused_until then report("autokick\tpaused, commands arrive under this player's own ID\t" .. uin, 1) end
-        paused_until, senders, sender_count = now + FORGERY_PAUSE, {}, 0
-        return
-    end
+    local after, claimed, now = kick_after(), tonumber(player), time()
+    if not after or not claimed or claimed <= 0 then return end
+    local uin = origin(claimed)
+    if uin == 0 then return report_once("cannot tell who sends commands under the ID", claimed) end
+    if uin ~= claimed then report_once("sends commands under the ID " .. claimed .. ", real ID", uin) end
     local entry = senders[uin]
     if not entry then
         if sender_count >= 100 then senders, sender_count = {}, 0 end
@@ -122,7 +127,7 @@ local function is_guest(uin) return uin ~= me and ClientCurGame:findPlayerInfoBy
 -- blacklist: tell the player that the host is removing them, then a moment later remove them.
 local function kick_spammers()
     local now = time()
-    if not kick_after() or now < paused_until or not is_hosting() then
+    if not kick_after() or not is_hosting() then
         senders, sender_count, kicks = {}, 0, {}
         return
     end
@@ -146,6 +151,9 @@ local function kick_spammers()
             if is_guest(uin) then
                 kicks[uin] = { stage = "told", at = now, count = entry.count }
                 AccountManager:sendToClientKickInfo(0, uin)
+            elseif uin ~= me then
+                -- A room can go through the game's relay server, and then every packet comes from that.
+                report_once("not kicked, no player here has the ID", uin)
             end
         elseif now - entry.start >= 10 or now < entry.start then
             senders[uin], sender_count = nil, sender_count - 1
