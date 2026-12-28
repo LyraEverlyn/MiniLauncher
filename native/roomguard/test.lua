@@ -259,6 +259,112 @@ check(event("gm.kick", 1000000333, 0) and task(5, bomb) and not event("teamservi
 check(room(ITEM, item(1000000335, 1000000333)), "items belong to the commands switch")
 flags(7)
 
+-- Kicking a player who keeps sending refused commands ---------------------------------------------------------------
+-- The game's real IsRoomOwner; the rest of the room is written in C++, so these stand-ins record what is asked of it.
+local common = script("script/ui/mobile/uicommon.lua")
+local owner_at = common:find("function IsRoomOwner()", 1, true)
+run("owner", common:sub(owner_at, select(2, common:find("\r?\nend\r?\n", owner_at))))
+local ME, calls, in_game, room_type, rented = 1000000999, {}, true, 1, false
+local present = {}
+local function in_room(...) present = {} for _, uin in ipairs({ ... }) do present[uin] = true end end
+local old_game, old_host = ClientCurGame, host
+host = ME
+ClientCurGame = {
+    getHostUin = function() return host end, isInGame = function() return in_game end,
+    findPlayerInfoByUin = function(_, uin) return present[uin] and { uin = uin } or nil end,
+}
+RentPermitCtrl = { IsRentRoom = function() return rented end }
+AccountManager.getUin = function() return ME end
+AccountManager.getMultiPlayer = function() return room_type end
+AccountManager.sendToClientKickInfo = function(_, why, uin) calls[#calls + 1] = "tell " .. why .. " " .. uin end
+AccountManager.requestRoomKickPlayer = function(_, uin) calls[#calls + 1] = "kick " .. uin present[uin] = nil end
+-- `each` refused commands a second for some seconds, then what was asked of the game
+local BAD, GOOD = 1336960787, 1000000334
+local bomb_box = box(bomb)
+local function spam(uin, each, seconds)
+    calls = {}
+    for _ = 1, seconds do
+        for _ = 1, each do SSTaskReceiveForHost(uin, 5, BOMB .. bomb_box) end
+        pass(1)
+    end
+    pass(2)
+    return table.concat(calls, ", ")
+end
+local KICKED = "tell 0 " .. BAD .. ", kick " .. BAD
+local function fresh() flags(1) pass(12) flags(1 + 8 + 20 * 256) in_room(BAD, GOOD) pass(1) events() end
+
+flags(1) in_room(BAD, GOOD) pass(2)
+check(spam(BAD, 50, 5) == "" and present[BAD], "with the switch off nobody is kicked")
+flags(8 + 20 * 256) pass(2)
+check(spam(BAD, 50, 5) == "", "nor while commands are not filtered")
+fresh()
+check(spam(BAD, 1, 2) == "", "one or two commands do not kick")
+fresh()
+check(spam(BAD, 500, 1) == "", "nor does one short burst")
+fresh()
+check(spam(BAD, 1, 30) == "", "nor one command a second, below the limit")
+fresh()
+check(spam(BAD, 7, 4) == KICKED, "a steady flood does: told first, then removed, once")
+check(present[GOOD], "and nobody else")
+local kick_log = events()
+check(kick_log:find("autokick\tkicked, %d+ refused commands\t" .. BAD .. "\t1\n"), "and it is reported: " .. kick_log)
+pass(5)
+check(not events():find("still in the room", 1, true), "and seen to be gone")
+in_room(BAD, GOOD) pass(10)
+check(spam(BAD, 7, 4) == KICKED, "coming back to do it again gets the same")
+fresh()
+flags(1 + 8 + 100 * 256)
+check(spam(BAD, 7, 9) == "", "the limit can be raised")
+fresh()
+SSTaskReceiveForHost(BAD, 5, BOMB)
+check(spam(GOOD, 2, 3) == "", "players are counted apart")
+fresh() present[BAD] = nil
+check(spam(BAD, 50, 5) == "", "somebody who is not in the room is not kicked")
+fresh() room_type = 2
+check(spam(BAD, 50, 5) == "", "a guest never kicks")
+fresh() room_type, host = 1, GOOD
+check(spam(BAD, 50, 5) == "", "nor does anybody but the host")
+fresh() host, rented = ME, true
+check(spam(BAD, 50, 5) == "", "nor in a rented room")
+fresh() rented, in_game = false, false
+check(spam(BAD, 50, 5) == "", "nor outside a game")
+fresh() in_game = true
+for _ = 1, 500 do SSTaskReceiveForHost(BAD, 1, box({ name = "Player.Click", params = {} })) end
+check(spam(BAD, 0, 5) == "", "what the game itself sends never counts")
+fresh()
+for _ = 1, 5 do for _ = 1, 20 do room(ITEM, item(GOOD, BAD)) room("MULTI_MAP_TELEPORT_TOHOST", box({ player_uin = BAD })) end pass(1) end
+calls = {} pass(2)
+check(#calls == 0 and present[BAD], "an ID written inside a message does not count")
+fresh()
+for _ = 1, 3 do for _ = 1, 10 do SSTaskReceiveForHost(BAD, 5, BOMB) end now = now + 1 end
+flags(1) calls = {} pass(3)
+check(#calls == 0, "switching it off stops a kick that is due")
+fresh()
+for _ = 1, 3 do for _ = 1, 10 do SSTaskReceiveForHost(BAD, 5, BOMB) end pass(1) end
+calls = {} in_game = false pass(3) in_game = true
+check(#calls == 0, "leaving the room drops a kick under way")
+fresh()
+AccountManager.requestRoomKickPlayer = function(_, uin) calls[#calls + 1] = "kick " .. uin end
+check(spam(BAD, 7, 4) == KICKED, "a kick the game ignores is not repeated at once")
+pass(3)
+check(events():find("autokick\tstill in the room or back again\t" .. BAD, 1, true), "and is reported")
+fresh()
+check(not task(5, bomb, BOMB) and spam(ME, 1, 1) == "" and events():find("autokick\tpaused", 1, true), "a command under the host's own ID pauses it")
+check(spam(BAD, 50, 5) == "" and present[BAD], "so a forged ID gets nobody kicked")
+pass(300) in_room(BAD) 
+check(spam(BAD, 7, 4) == KICKED, "until five minutes have passed")
+fresh() in_room(BAD, ME)
+AccountManager.getUin = function() return tostring(ME) end
+check(spam(ME, 50, 5) == "" and present[ME], "the host is never kicked, however many commands carry their ID")
+AccountManager.getUin = function() return ME end
+pass(300) fresh()
+AccountManager.getUin = function() error("gone") end
+check(spam(BAD, 50, 5) == "" and not task(5, bomb, BOMB), "when the kick breaks, commands are still refused")
+check(events():find("error\tautokick\t", 1, true), "and the launcher is told")
+ClientCurGame, host = old_game, old_host
+AccountManager.getUin = nil
+flags(7) pass(2)
+
 -- When the game replaces things itself ----------------------------------------------------------------------------
 SandboxLuaMsg.Execute = function(self, handle, content) self.pool[handle].function_(unbox(content)) end -- its own fix does this
 check(room("MULTI_MAP_TELEPORT_TOHOST"), "the game's own fix drops the filter")

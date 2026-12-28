@@ -24,6 +24,7 @@ namespace MiniLauncher.Views
             RoomCommandsCheckBox.IsChecked = room.HasFlag(RoomFilters.Commands);
             RoomKicksCheckBox.IsChecked = room.HasFlag(RoomFilters.Kicks);
             RoomSpamCheckBox.IsChecked = room.HasFlag(RoomFilters.Spam);
+            RoomAutoKickCheckBox.IsChecked = room.HasFlag(RoomFilters.AutoKick);
             ReadFenceCheckBox.IsChecked = LockdownSettings.ReadFenceOn;
             ReadBlockCheckBox.IsChecked = SensitiveFolderGuard.HasBlocks();
             RefreshProtection();
@@ -37,10 +38,24 @@ namespace MiniLauncher.Views
             else if (sender == FriendListCheckBox) LockdownSettings.FriendListOn = FriendListCheckBox.IsChecked == true;
             else if (sender == ReadFenceCheckBox) LockdownSettings.ReadFenceOn = ReadFenceCheckBox.IsChecked == true;
             else if (sender == LoadGuardCheckBox) LockdownSettings.LoadGuardOn = LoadGuardCheckBox.IsChecked == true;
-            else if (sender == RoomCommandsCheckBox || sender == RoomKicksCheckBox || sender == RoomSpamCheckBox)
+            else if (sender == RoomCommandsCheckBox || sender == RoomKicksCheckBox || sender == RoomSpamCheckBox ||
+                sender == RoomAutoKickCheckBox)
+            {
+                if (RoomCommandsCheckBox.IsChecked != true) RoomAutoKickCheckBox.IsChecked = false;
                 LockdownSettings.RoomFilters = (RoomCommandsCheckBox.IsChecked == true ? RoomFilters.Commands : 0) |
                     (RoomKicksCheckBox.IsChecked == true ? RoomFilters.Kicks : 0) |
-                    (RoomSpamCheckBox.IsChecked == true ? RoomFilters.Spam : 0);
+                    (RoomSpamCheckBox.IsChecked == true ? RoomFilters.Spam : 0) |
+                    (RoomAutoKickCheckBox.IsChecked == true ? RoomFilters.AutoKick : 0);
+            }
+            RefreshProtection();
+        }
+
+        // Each click goes on to the next choice.
+        private void RoomKickAfter_Click(object sender, RoutedEventArgs e)
+        {
+            int[] choices = LockdownSettings.RoomKickChoices;
+            int now = Array.IndexOf(choices, LockdownSettings.RoomKickAfter);
+            LockdownSettings.RoomKickAfter = choices[(now + 1) % choices.Length];
             RefreshProtection();
         }
 
@@ -95,6 +110,9 @@ namespace MiniLauncher.Views
             TelemetryBlockCheckBox.IsEnabled = filter;
             InviteBlockCheckBox.IsEnabled = filter;
             FriendListCheckBox.IsEnabled = filter && InviteBlockCheckBox.IsChecked == true;
+            RoomAutoKickCheckBox.IsEnabled = RoomCommandsCheckBox.IsChecked == true;
+            RoomKickAfterButton.IsEnabled = RoomAutoKickCheckBox.IsEnabled && RoomAutoKickCheckBox.IsChecked == true;
+            RoomKickAfterButton.Content = $"Ngưỡng: {LockdownSettings.RoomKickAfter} lệnh / 10 giây";
 
             CheckBox[] layers =
             [

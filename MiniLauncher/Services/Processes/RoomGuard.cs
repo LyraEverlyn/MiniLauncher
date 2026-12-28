@@ -37,11 +37,11 @@ namespace MiniLauncher.Services
         private readonly uint _room;
         private uint? _site;
         private byte[] _patch = [];
-        private RoomFilters _filters;
+        private uint _flags;
         private uint _seen;
 
-        private RoomGuard(IGameMemory memory, uint room, uint entry, RoomFilters filters) =>
-            (_memory, _room, Entry, _filters) = (memory, room, entry, filters);
+        private RoomGuard(IGameMemory memory, uint room, uint entry, uint flags) =>
+            (_memory, _room, Entry, _flags) = (memory, room, entry, flags);
 
         /// <summary>Where the block starts. It takes the arguments of luaL_loadbuffer and passes them on.</summary>
         public uint Entry { get; }
@@ -50,7 +50,8 @@ namespace MiniLauncher.Services
         /// Puts the block into the game's memory. Nothing calls it yet: give <see cref="Entry"/> to
         /// <see cref="LoadGuard.Install"/>, or call <see cref="Redirect"/> when that guard is off.
         /// </summary>
-        public static RoomGuard Place(IGameMemory memory, uint moduleBase, string moduleHash, RoomFilters filters)
+        public static RoomGuard Place(IGameMemory memory, uint moduleBase, string moduleHash, RoomFilters filters,
+            int kickAfter = 0)
         {
             LoadGuard.CheckVersion(moduleHash);
             LoadGuard.UnchangedCallSite(memory, moduleBase);
@@ -63,7 +64,7 @@ namespace MiniLauncher.Services
             for (int i = 0; i < Functions.Length; i++) Put(header, i * 4, moduleBase + Functions[i]);
             Put(header, ScriptOffset, scriptAt);
             Put(header, ScriptOffset + 4, (uint)script.Length);
-            Put(header, FlagsOffset, (uint)filters);
+            Put(header, FlagsOffset, Flags(filters, kickAfter));
             "=MiniLauncher"u8.CopyTo(header.AsSpan(NameOffset)); // the script's name in the game's error messages
             uint room = memory.Allocate(RoomSize);
             memory.Write(room, header);
@@ -73,7 +74,14 @@ namespace MiniLauncher.Services
             uint code = memory.Allocate(block.Length);
             memory.Write(code, block);
             memory.MakeExecutable(code, block.Length);
-            return new RoomGuard(memory, room, code, filters);
+            return new RoomGuard(memory, room, code, Flags(filters, kickAfter));
+        }
+
+        // The filters in the low byte, above them how many refused commands in ten seconds get a player kicked.
+        private static uint Flags(RoomFilters filters, int kickAfter)
+        {
+            if (!filters.HasFlag(RoomFilters.Commands)) filters &= ~RoomFilters.AutoKick;
+            return (uint)filters | (filters.HasFlag(RoomFilters.AutoKick) ? (uint)Math.Clamp(kickAfter, 1, 1000) << 8 : 0);
         }
 
         /// <summary>Makes loadstring call the block directly.</summary>
@@ -91,11 +99,12 @@ namespace MiniLauncher.Services
         /// <summary>
         /// Turns filters on or off while the game runs. With none on, the game gets its own functions back within a second.
         /// </summary>
-        public void SetFilters(RoomFilters filters)
+        public void SetFilters(RoomFilters filters, int kickAfter = 0)
         {
-            if (filters == _filters) return;
-            _memory.Write(_room + FlagsOffset, BitConverter.GetBytes((uint)filters));
-            _filters = filters;
+            uint flags = Flags(filters, kickAfter);
+            if (flags == _flags) return;
+            _memory.Write(_room + FlagsOffset, BitConverter.GetBytes(flags));
+            _flags = flags;
         }
 
         /// <summary>What the filters have reported since the last call. Only the latest 64 lines are kept in the game.</summary>

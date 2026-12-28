@@ -26,11 +26,23 @@ Hàm thứ tư, `SocialHallDataMgr.ReqOrganizeTeam`, chỉ để ghi nhớ mình
 
 Hàm thứ năm, `ScriptSupportTask.reportTaskToHost`, chỉ để ghi lại: nếu chính game này gửi đi một lệnh mà game thật không bao giờ gửi, nhật ký có dòng "Room guard trace: sent by this game" kèm đoạn mã đã gọi. Mỗi loại lệnh bị bỏ cũng được ghi một lần kèm nơi phát và một đoạn nội dung. "no Lua code" hay chỉ có `scriptsupporttask.lua` nghĩa là lệnh do engine đưa vào, thường là từ mạng.
 
+## Tự kick người phá liên tục
+
+Nút riêng, mặc định tắt, cần bật "Chặn lệnh phá phòng". Khi đang làm chủ phòng, ai có ít nhất N lệnh bị bỏ trong 10 giây (N là 10, 20, 50 hoặc 100; mặc định 20), rải trên ít nhất 3 giây khác nhau, thì bị mời ra bằng đúng hai lệnh mà nút kick và danh sách đen của game dùng:
+
+1. `AccountManager:sendToClientKickInfo(0, uin)`: báo cho người đó là chủ phòng mời ra.
+2. Khoảng một giây sau, `AccountManager:requestRoomKickPlayer(uin)`: ngắt kết nối của họ.
+
+Chỉ đếm người gửi mà engine đưa vào `receiveTaskForHost`, không đếm ID ghi trong nội dung tin. Không bao giờ kick chính mình, người không có trong phòng, hay khi đang làm khách hoặc ở phòng thuê. Việc kick chạy trong bộ hẹn giờ mỗi giây, không chạy giữa lúc đang nhận tin.
+
+**ID người gửi giả được.** Đọc mã `libSandBoxEngine.dll` (2026-12-28): máy gửi tự ghi Mini ID của mình vào 4 byte ngay sau byte đầu gói tin (`UDPConnection::send`), máy chủ phòng đọc lại đúng 4 byte đó (`UDPConnection::onProcessMsg`) và không so với kết nối thật. Kẻ dùng game đã sửa có thể mạo danh bất kỳ ai trong phòng để người đó bị kick. Lớp giảm thiểu duy nhất: nếu có lệnh mang chính ID của chủ phòng thì tự kick ngưng 5 phút, vì game của chủ phòng không tự gửi các lệnh này nên rất có thể đó là mã giả. Muốn kick đúng người thì phải so ID trong gói với kết nối ở tầng C++, chưa làm.
+
 ## Giới hạn
 
 - Cổng dịch chuyển sang map khác không dùng được với khách trong phòng của mình khi bật "Chặn lệnh phá phòng": tin này không ghi ai gửi nên không phân biệt được.
 - Không chặn được chủ phòng phá khách, hay sự kiện giả qua lệnh 1 và 2.
 - Đồ cửa hàng giả vẫn lọt nếu gửi thưa, vì bản quốc tế không kiểm tra mã đơn và lệnh mua thật có thể giống hệt. Mỗi món lọt qua đều được ghi vào nhật ký. Ghi được ai gửi hay không tùy engine có thêm `player_uin`, điều này chưa kiểm chứng.
+- Mini ID trong các dòng "from Mini ID" của lệnh phá phòng là ID người gửi tự khai, xem mục trên.
 - Dựa vào việc máy chủ luôn đặt Mini ID người gửi lên đầu. Script của game đều viết theo cách đó, nhưng chưa xem được phía máy chủ.
 
 ## Dấu vết để lại

@@ -61,6 +61,22 @@ public sealed class RoomGuardTests
     }
 
     [Fact]
+    public void AutoKickCarriesItsLimitAndNeedsTheCommandFilter()
+    {
+        var memory = new Memory();
+        var guard = Place(memory);
+        uint Written() => BitConverter.ToUInt32(memory.Read(Room(memory) + Flags, 4));
+        guard.SetFilters(RoomFilters.Commands | RoomFilters.AutoKick, 20);
+        Assert.Equal(9u + (20 << 8), Written());
+        guard.SetFilters(RoomFilters.Commands | RoomFilters.AutoKick, 50);
+        Assert.Equal(9u + (50 << 8), Written());
+        guard.SetFilters(RoomFilters.Kicks | RoomFilters.AutoKick, 50);
+        Assert.Equal(2u, Written());
+        guard.SetFilters(RoomFilters.Commands, 50);
+        Assert.Equal(1u, Written());
+    }
+
+    [Fact]
     public void AloneItTakesTheCallItself()
     {
         var memory = new Memory();
@@ -145,6 +161,7 @@ public sealed class RoomGuardTests
         Report(memory, 6, "spam\tteamservice.notifyMember\t1000000333\t1");
         Report(memory, 7, "item\titem 15056 x999, no order\t1000000333\t1");
         Report(memory, 8, "trace\treceived chat.sendChat, by no Lua code, data x\t1000000333\t1");
+        Report(memory, 9, "autokick\tkicked, 25 refused commands\t1000000333\t1");
         filters = RoomFilters.None;
         layer.Step(context, [7]);
         Assert.Equal(0u, BitConverter.ToUInt32(memory.Read(Room(memory) + Flags, 4)));
@@ -154,6 +171,7 @@ public sealed class RoomGuardTests
         Assert.Contains("Attack ROOM COMMAND REFUSED: MULTI_MAP_TELEPORT_TOHOST, sender unknown", _log);
         Assert.Contains("Protection Room guard let a shop item through: item 15056 x999, no order, for Mini ID 1000000333", _log);
         Assert.Contains("Warning Room guard trace: received chat.sendChat, by no Lua code, data x (sender 1000000333)", _log);
+        Assert.Contains("Attack AUTO-KICK: kicked, 25 refused commands, Mini ID 1000000333", _log);
         Assert.Contains(_log, l => l.StartsWith("Warning Room guard dropped a notice: teamservice.notifyMember"));
         Assert.Empty(_view.Warnings);
     }
