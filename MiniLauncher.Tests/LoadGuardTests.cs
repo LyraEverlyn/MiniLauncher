@@ -118,7 +118,7 @@ public sealed class LoadGuardTests : IDisposable
     public void LayerWaitsForTheLibraryThenReportsAndSavesWhatWasRefused()
     {
         var memory = new Memory { Loaded = false };
-        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence);
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence, roomFilters: () => RoomFilters.None);
         var context = Context();
         layer.Step(context, [7]);
         Assert.Empty(memory.Patches);
@@ -158,7 +158,7 @@ public sealed class LoadGuardTests : IDisposable
     public void LayerSaysOnceThatTheGamesFixRanAndPointsOutAChangedOne()
     {
         var memory = new Memory();
-        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence, () => true);
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence, () => true, roomFilters: () => RoomFilters.None);
         var context = Context();
         layer.Step(context, [7]);
         memory.Write(memory.Allocated[0] + 8, BitConverter.GetBytes(1));
@@ -191,7 +191,7 @@ public sealed class LoadGuardTests : IDisposable
     public void AServersShortReplyIsNotAnAttack(string reply)
     {
         var memory = new Memory();
-        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence);
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence, roomFilters: () => RoomFilters.None);
         var context = Context();
         layer.Step(context, [7]);
         memory.Refuse(1, $"do local ret =\n{reply}\n\nreturn ret end");
@@ -214,7 +214,7 @@ public sealed class LoadGuardTests : IDisposable
     public void AnythingMoreThanABareWordIsStillAnAttack(string text)
     {
         var memory = new Memory();
-        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence);
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256, _evidence, roomFilters: () => RoomFilters.None);
         var context = Context();
         layer.Step(context, [7]);
         memory.Refuse(1, text);
@@ -229,7 +229,7 @@ public sealed class LoadGuardTests : IDisposable
         var used = new Memory();
         var unused = new Memory();
         var context = Context();
-        using (var layer = new LoadGuardLayer(pid => pid == 7 ? used : unused, _ => LoadGuard.ModuleSha256, _evidence))
+        using (var layer = new LoadGuardLayer(pid => pid == 7 ? used : unused, _ => LoadGuard.ModuleSha256, _evidence, roomFilters: () => RoomFilters.None))
         {
             layer.Step(context, [7, 8]);
             layer.Step(context, [7, 8]);
