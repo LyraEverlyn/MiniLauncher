@@ -1,11 +1,13 @@
 -- Runs once inside the game, started by roomguard.c. Puts three filters in front of the functions that receive messages
 -- from other players. Nothing here changes a game file, and with every filter off the game's own functions are put back.
 -- Returns false while the game is still starting, so that it is tried again.
-local bridge = ... -- bridge(line) reports to the launcher; every call returns the filters that are on
-local COMMANDS, KICKS, SPAM = 1, 2, 4 -- as in RoomGuard.cs
+-- bridge(line) reports to the launcher; every call returns the filters that are on. origin(id) says which connection the
+-- room tasks under that ID came over in the last ten seconds: the ID itself, another ID that forged it, or 0 for unknown.
+local bridge, origin = ...
+local COMMANDS, KICKS, SPAM, AUTO_KICK = 1, 2, 4, 8 -- as in RoomGuard.cs
 
 local type, tostring, tonumber, pairs, pcall, rawget, rawset = type, tostring, tonumber, pairs, pcall, rawget, rawset
-local time, sub, match = os.time, string.sub, string.match
+local time, sub, match, floor = os.time, string.sub, string.match, math.floor
 
 local pool = rawget(_G, "threadpool")
 if type(pool) ~= "table" or type(pool.timer) ~= "function" or not (pool.env and pool.env.msec) then return false end
@@ -65,6 +67,100 @@ local function too_many(key, most)
     return window.count > most
 end
 
+-- Kicking a player who keeps sending refused commands -------------------------------------------------------------
+
+-- How many refused commands within ten seconds it takes, or false when the switch is off. The launcher sets both.
+local function kick_after()
+    local flags = bridge()
+    return flags % 16 >= AUTO_KICK and floor(flags / 256) > 0 and floor(flags / 256)
+end
+
+local function is_room_host(uin) return ClientCurGame and ClientCurGame:getHostUin() == uin end
+
+local MIN_SECONDS = 3       -- the commands must be spread over this many different seconds: one burst is not enough
+local KICK_AGAIN_AFTER = 10
+local me                    -- this player's Mini ID
+local senders, sender_count = {}, 0
+local kicks = {}            -- Mini ID -> { at, stage }
+local reported, reports = {}, 0
+
+local function report_once(line, uin)
+    if reported[line .. uin] or reports >= 50 then return end
+    reported[line .. uin], reports = true, reports + 1
+    report("autokick\t" .. line .. "\t" .. uin, 1)
+end
+
+-- The ID a command arrives under is written by the sender, so it may be somebody else's. origin() knows which
+-- connection used it, and that is who gets counted. Commands that cannot be traced count for nobody.
+local function count_refused(player)
+    local after, claimed, now = kick_after(), tonumber(player), time()
+    if not after or not claimed or claimed <= 0 then return end
+    local uin = origin(claimed)
+    if uin == 0 then return report_once("cannot tell who sends commands under the ID", claimed) end
+    if uin ~= claimed then report_once("sends commands under the ID " .. claimed .. ", real ID", uin) end
+    local entry = senders[uin]
+    if not entry then
+        if sender_count >= 100 then senders, sender_count = {}, 0 end
+        sender_count = sender_count + 1
+        entry = {}
+        senders[uin] = entry
+    end
+    if not entry.start or now - entry.start >= 10 or now < entry.start then
+        entry.start, entry.count, entry.seconds, entry.last = now, 0, 0, nil
+    end
+    entry.count = entry.count + 1
+    if entry.last ~= now then entry.last, entry.seconds = now, entry.seconds + 1 end
+    entry.due = entry.due or entry.count >= after and entry.seconds >= MIN_SECONDS
+end
+
+-- Only in a room that runs on this PC and belongs to this player. On a rented server the game kicks another way.
+local function is_hosting()
+    if not (IsRoomOwner and IsRoomOwner() == true) then return false end
+    me = tonumber(AccountManager:getUin())
+    return me and is_room_host(me) and not (RentPermitCtrl and RentPermitCtrl:IsRentRoom())
+end
+
+-- Whoever may be kicked: in this room, and never this player.
+local function is_guest(uin) return uin ~= me and ClientCurGame:findPlayerInfoByUin(uin) ~= nil end
+
+-- Once a second, never while a message is being handled. The same two calls as the game's own kick button and its
+-- blacklist: tell the player that the host is removing them, then a moment later remove them.
+local function kick_spammers()
+    local now = time()
+    if not kick_after() or not is_hosting() then
+        senders, sender_count, kicks = {}, 0, {}
+        return
+    end
+    for uin, kick in pairs(kicks) do
+        if kick.stage == "told" then
+            kick.stage, kick.at = "removed", now
+            if is_guest(uin) then
+                AccountManager:requestRoomKickPlayer(uin)
+                report("autokick\tkicked, " .. kick.count .. " refused commands\t" .. uin, 1)
+            end
+        elseif kick.stage == "removed" and now - kick.at >= 3 then
+            kick.stage = "checked"
+            if is_guest(uin) then report("autokick\tstill in the room or back again\t" .. uin, 1) end
+        elseif now - kick.at >= KICK_AGAIN_AFTER then
+            kicks[uin] = nil
+        end
+    end
+    for uin, entry in pairs(senders) do
+        if entry.due and not kicks[uin] then
+            senders[uin], sender_count = nil, sender_count - 1
+            if is_guest(uin) then
+                kicks[uin] = { stage = "told", at = now, count = entry.count }
+                AccountManager:sendToClientKickInfo(0, uin)
+            elseif uin ~= me then
+                -- A room can go through the game's relay server, and then every packet comes from that.
+                report_once("not kicked, no player here has the ID", uin)
+            end
+        elseif now - entry.start >= 10 or now < entry.start then
+            senders[uin], sender_count = nil, sender_count - 1
+        end
+    end
+end
+
 -- Commands sent to the room's host --------------------------------------------------------------------------------
 
 -- The only tasks the game's own client ever sends to a host. HOST_BordCast (5), which calls any room service by name,
@@ -103,6 +199,7 @@ local function refuse_task(_, player, task, json)
         what = service and service .. "." .. method or "HOST_BordCast"
     end
     pcall(trace, "received", what, json, player)
+    pcall(count_refused, player)
     return refused("command", what, player)
 end
 
@@ -199,8 +296,6 @@ local function is_team_leader(uin)
     local team = GetInst("TeamupService")
     return team and team:IsLeader(uin)
 end
-
-local function is_room_host(uin) return ClientCurGame and ClientCurGame:getHostUin() == uin end
 
 local function was_asked(uin)
     local at = asked[uin]
@@ -308,6 +403,7 @@ end
 
 local function tick()
     pcall(step)
+    check("autokick", kick_spammers)
     pcall(flush)
 end
 

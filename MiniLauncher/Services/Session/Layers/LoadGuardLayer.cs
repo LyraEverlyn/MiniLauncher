@@ -11,10 +11,11 @@ namespace MiniLauncher.Services
     /// <param name="hashOf">Hashes the library's file; the test injects a fake.</param>
     /// <param name="allowGameFix">Whether the game's own fix may run; the test injects a fake.</param>
     /// <param name="roomFilters">Which room filters are on right now; the test injects a fake.</param>
+    /// <param name="kickAfter">How many refused commands in ten seconds get a player kicked; the test injects a fake.</param>
     /// <param name="codeGuard">Whether <see cref="LoadGuard"/> goes in; null asks the saved setting when the session starts.</param>
     public sealed class LoadGuardLayer(Func<uint, IGameMemory>? open = null, Func<string, string>? hashOf = null,
         string? evidenceFolder = null, Func<bool>? allowGameFix = null,
-        Func<RoomFilters>? roomFilters = null, bool? codeGuard = null) : ISessionLayer
+        Func<RoomFilters>? roomFilters = null, bool? codeGuard = null, Func<int>? kickAfter = null) : ISessionLayer
     {
         private static readonly TimeSpan SearchInterval = TimeSpan.FromMilliseconds(20);
         private static readonly TimeSpan ReportInterval = TimeSpan.FromMilliseconds(500);
@@ -28,6 +29,7 @@ namespace MiniLauncher.Services
         private readonly string _evidence = evidenceFolder ?? AppPaths.InData("evidence");
         private readonly Func<bool> _allowGameFix = allowGameFix ?? (() => LockdownSettings.GameFixOn);
         private readonly Func<RoomFilters> _roomFilters = roomFilters ?? (() => LockdownSettings.RoomFilters);
+        private readonly Func<int> _kickAfter = kickAfter ?? (() => LockdownSettings.RoomKickAfter);
         private bool _codeGuard = codeGuard ?? true;
         private readonly CancellationTokenSource _stop = new();
         private readonly Dictionary<uint, Watched> _processes = [];
@@ -40,6 +42,8 @@ namespace MiniLauncher.Services
             public IGameMemory Memory => memory;
             public LoadGuard? Guard;
             public RoomGuard? Room;
+            public SenderCheck? Senders;
+            public bool NoSenders;
             public readonly HashSet<string> RoomReady = [];
             public bool GaveUp;
             public int Checked, GameFixes;
@@ -113,7 +117,8 @@ namespace MiniLauncher.Services
             {
                 string hash = _hashOf(module.Path);
                 RoomFilters filters = _roomFilters();
-                RoomGuard? room = filters == RoomFilters.None ? null : RoomGuard.Place(process.Memory, module.Base, hash, filters);
+                RoomGuard? room = filters == RoomFilters.None ? null
+                    : RoomGuard.Place(process.Memory, module.Base, hash, filters, _kickAfter());
                 if (_codeGuard)
                 {
                     process.Guard = LoadGuard.Install(process.Memory, module.Base, hash, _allowGameFix(), room?.Entry);
@@ -139,7 +144,9 @@ namespace MiniLauncher.Services
                 if (process.Guard is { } guard) CheckCode(context, pid, process, guard);
                 if (process.Room is { } room)
                 {
-                    room.SetFilters(_roomFilters());
+                    RoomFilters filters = _roomFilters();
+                    CheckSenders(context, pid, process, room, filters.HasFlag(RoomFilters.AutoKick));
+                    room.SetFilters(filters, _kickAfter());
                     foreach (var line in room.TakeEvents()) Report(context, pid, process, line);
                 }
                 if (process.Guard?.IsInPlace() ?? process.Room!.IsInPlace()) return;
@@ -151,6 +158,31 @@ namespace MiniLauncher.Services
                 // Reading fails once the process is exiting, which the next step sees as a missing process.
                 process.GaveUp = true;
                 context.Log.Info($"Code guard stopped reading pid {pid}: {ex.Message}");
+            }
+        }
+
+        // Only while the auto-kick is on. Without it the script cannot tell who sent a command, and so kicks nobody.
+        private void CheckSenders(SessionContext context, uint pid, Watched process, RoomGuard room, bool on)
+        {
+            if (process.NoSenders) return;
+            try
+            {
+                if (process.Senders is { } check)
+                {
+                    if (!check.IsInPlace()) throw new InvalidOperationException("the game undid the change");
+                    check.Set(on);
+                }
+                else if (on && process.Memory.FindModule(SenderCheck.Module) is { } module)
+                {
+                    process.Senders = SenderCheck.Install(process.Memory, module.Base, _hashOf(module.Path), room.Senders);
+                    context.Log.Info($"Auto-kick can tell who really sends a command (pid {pid})");
+                }
+            }
+            catch (Exception ex)
+            {
+                process.NoSenders = true;
+                context.Log.Warn($"Auto-kick is not working, the sender of a command cannot be checked: {ex.Message}");
+                context.View.Warn("Tự kick không hoạt động vì không kiểm tra được người gửi. Lệnh phá phòng vẫn bị chặn. Xem Nhật ký.");
             }
         }
 
@@ -178,6 +210,7 @@ namespace MiniLauncher.Services
                 case "kick": context.Log.Attack($"FORGED KICK REFUSED: {line.Name}, {from}{times}"); break;
                 case "spam": context.Log.Warn($"Room guard dropped a notice: {line.Name}, {from}{times}"); break;
                 case "item": context.Log.Info($"Room guard let a shop item through: {line.Name}, for Mini ID {line.Detail}{times}"); break;
+                case "autokick": context.Log.Attack($"AUTO-KICK: {line.Name}, Mini ID {line.Detail}"); break;
                 case "trace": context.Log.Warn($"Room guard trace: {line.Name} (sender {line.Detail})"); break;
                 case "ready":
                     // Again and again when the game replaces its own functions; once is enough in the log.

@@ -164,6 +164,15 @@
                                           Tag="Lời mời dồn dập, chữ gây lag, kéo vào đội."
                                           ToolTip="Lời mời bình thường vẫn hiện. Chỉ bỏ tin gửi quá nhiều, quá dài hoặc từ người không có quyền gửi. Sửa bộ nhớ game, có thể bị khoá acc."
                                           Click="Protection_Click"/>
+                                <CheckBox x:Name="RoomAutoKickCheckBox"
+                                          Style="{StaticResource SwitchRow}"
+                                          Content="Tự kick người phá liên tục"
+                                          Tag="Chỉ khi bạn làm chủ phòng. Cần bật Chặn lệnh phá phòng."
+                                          ToolTip="Kick người có lệnh bị chặn dồn dập trong ít nhất 3 giây khác nhau. Launcher so Mini ID trong lệnh với kết nối thật nên kẻ mạo danh mới là người bị kick. Không xác định được người gửi, ví dụ phòng đi qua máy trung gian của game, thì không kick ai. Sửa bộ nhớ game, có thể bị khoá acc."
+                                          Click="Protection_Click"/>
+                                <Button x:Name="RoomKickAfterButton" Style="{StaticResource SmallButton}"
+                                        HorizontalAlignment="Left" Margin="0,0,0,12"
+                                        ToolTip="Bấm để đổi ngưỡng" Click="RoomKickAfter_Click"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

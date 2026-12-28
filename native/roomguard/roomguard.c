@@ -1,13 +1,13 @@
 /*
  * Runs inside the game, in front of luaL_loadbuffer (32-bit, liblua.dll, Lua 5.1). It checks nothing itself: the first
  * calls that come through it are used to run roomguard.lua once, on the game's own thread and in the game's own Lua
- * state. That script puts the filters in place and talks to the launcher through bridge().
+ * state. That script puts the filters in place, talks to the launcher through bridge(), and asks origin() who really
+ * sent a room task, which sendercheck.c has noted.
  *
  * Built like loadguard.c: one position-independent block, no globals, no literals, no library calls. The launcher
  * replaces the marker with the address of a struct room it has filled in.
  */
-typedef unsigned int u32;
-typedef unsigned char u8;
+#include "senders.h"
 
 /* Keep in step with RoomGuard.cs. The launcher writes everything down to "flags"; it may change flags at any time. */
 #define SLOTS 64
@@ -24,6 +24,8 @@ struct room
     void(__cdecl *settop)(void *L, int index);
     const char *(__cdecl *tolstring)(void *L, int index, u32 *length);
     void(__cdecl *pushinteger)(void *L, int value);
+    int(__cdecl *tointeger)(void *L, int index);
+    const struct senders *senders; /* all zero while sendercheck is not in place */
     const char *script;
     u32 script_length;
     volatile u32 flags;
@@ -36,12 +38,11 @@ struct room
 };
 
 #define ROOM_ADDRESS 0x5AFE0004
-#define TICKS_ADDRESS 0x7FFE0320 /* KUSER_SHARED_DATA.TickCount, 64 a second */
-#define TICKS_PER_SECOND 64
 
 static struct room *room(void);
 static void start(struct room *r, void *L);
 static int __cdecl bridge(void *L);
+static int __cdecl origin(void *L);
 
 int __cdecl roomguard(void *L, const char *text, u32 length, const char *name)
 {
@@ -68,7 +69,9 @@ static void start(struct room *r, void *L)
         /* The address of bridge, wherever the block was put. */
         __asm__ volatile("call 1f\n1: popl %0\n\taddl $(_bridge - 1b), %0" : "=r"(function));
         r->pushcclosure(L, function, 0);
-        if (!r->vpcall(L, 1, 1, 0, 0) && r->toboolean(L, -1)) r->started = 1;
+        __asm__ volatile("call 1f\n1: popl %0\n\taddl $(_origin - 1b), %0" : "=r"(function));
+        r->pushcclosure(L, function, 0);
+        if (!r->vpcall(L, 2, 1, 0, 0) && r->toboolean(L, -1)) r->started = 1;
     }
     r->settop(L, top);
 }
@@ -90,6 +93,35 @@ __attribute__((used)) static int __cdecl bridge(void *L)
         slot->number = number;
     }
     r->pushinteger(L, (int)r->flags);
+    return 1;
+}
+
+/*
+ * origin(id): which connection sent the room tasks that arrived under this ID in the last ten seconds. The ID itself
+ * when only its own connection did, another ID when that one used it, 0 when it is not known.
+ */
+__attribute__((used)) static int __cdecl origin(void *L)
+{
+    struct room *r = room();
+    u32 id = (u32)r->tointeger(L, 1), answer = 0;
+    const volatile u32 *ticks;
+    __asm__ volatile("movl %1, %0" : "=r"(ticks) : "i"(TICKS_ADDRESS));
+    u32 now = *ticks;
+    for (int i = 0; i < SENDERS; i++)
+    {
+        const struct sender *e = &r->senders->all[i];
+        if (!e->used) continue;
+        if (e->real == id)
+        {
+            if (e->own_used && now - e->own <= RECENT && !answer) answer = id;
+            continue;
+        }
+        int used = e->many_used && now - e->many <= RECENT;
+        for (int k = 0; k < CLAIMS; k++)
+            if (e->claims[k].used && e->claims[k].id == id && now - e->claims[k].seen <= RECENT) used = 1;
+        if (used) { answer = e->real; break; }
+    }
+    r->pushinteger(L, (int)answer);
     return 1;
 }
 

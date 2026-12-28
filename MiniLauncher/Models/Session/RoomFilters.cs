@@ -11,5 +11,9 @@ namespace MiniLauncher.Models
         Kicks = 2,
         /// <summary>Floods of notices and invitations.</summary>
         Spam = 4,
+        /// <summary>
+        /// Kicks a player out of this player's own room when their commands keep being refused. Needs <see cref="Commands"/>.
+        /// </summary>
+        AutoKick = 8,
     }
 }

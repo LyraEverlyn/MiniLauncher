@@ -52,12 +52,40 @@ namespace MiniLauncher.Services
         public static RoomFilters RoomFilters
         {
             get => (Get("room_commands.on") ? RoomFilters.Commands : 0) | (Get("room_kicks.on") ? RoomFilters.Kicks : 0) |
-                (Get("room_spam.on") ? RoomFilters.Spam : 0);
+                (Get("room_spam.on") ? RoomFilters.Spam : 0) |
+                (Get("room_commands.on") && Get("room_autokick.on") ? RoomFilters.AutoKick : 0);
             set
             {
                 Set("room_commands.on", value.HasFlag(RoomFilters.Commands));
                 Set("room_kicks.on", value.HasFlag(RoomFilters.Kicks));
                 Set("room_spam.on", value.HasFlag(RoomFilters.Spam));
+                Set("room_autokick.on", value.HasFlag(RoomFilters.Commands | RoomFilters.AutoKick));
+            }
+        }
+
+        /// <summary>The choices for <see cref="RoomKickAfter"/>.</summary>
+        public static readonly int[] RoomKickChoices = [10, 20, 50, 100];
+
+        /// <summary>How many refused commands within ten seconds get a player kicked. Anything unreadable means 20.</summary>
+        public static int RoomKickAfter
+        {
+            get
+            {
+                try
+                {
+                    return int.TryParse(File.ReadAllText(Flag("room_autokick_after")), out int after) &&
+                        RoomKickChoices.Contains(after) ? after : 20;
+                }
+                catch { return 20; }
+            }
+            set
+            {
+                try
+                {
+                    Directory.CreateDirectory(AppPaths.Data);
+                    File.WriteAllText(Flag("room_autokick_after"), value.ToString());
+                }
+                catch { /* best-effort, as above */ }
             }
         }
 

@@ -11,7 +11,7 @@ namespace MiniLauncher.Tests;
 public sealed class RoomGuardTests
 {
     private const RoomFilters All = RoomFilters.Commands | RoomFilters.Kicks | RoomFilters.Spam;
-    private const int Flags = 44, Total = 60, FirstSlot = 80, SlotSize = 256; // as in roomguard.c
+    private const int Flags = 52, Total = 68, FirstSlot = 88, SlotSize = 256; // as in roomguard.c
     private readonly List<string> _log = [];
     private readonly View _view = new();
 
@@ -32,7 +32,7 @@ public sealed class RoomGuardTests
     private static RoomGuard Place(Memory memory, RoomFilters filters = All) =>
         RoomGuard.Place(memory, Memory.Base, LoadGuard.ModuleSha256, filters);
 
-    private static uint Room(Memory memory) => memory.Allocated[1]; // after the script
+    private static uint Room(Memory memory) => memory.Allocated[2]; // after the script and the senders
 
     /// <summary>What the script does in the game when it reports something.</summary>
     private static void Report(Memory memory, uint number, string line)
@@ -54,10 +54,75 @@ public sealed class RoomGuardTests
         Assert.Equal([guard.Entry], memory.Executable);
         Assert.Equal((uint)All, BitConverter.ToUInt32(memory.Read(Room(memory) + Flags, 4)));
         Assert.Equal(Memory.Real, BitConverter.ToUInt32(memory.Read(Room(memory), 4)));
-        Assert.Equal(memory.Allocated[0], BitConverter.ToUInt32(memory.Read(Room(memory) + 36, 4)));
+        Assert.Equal(memory.Allocated[0], BitConverter.ToUInt32(memory.Read(Room(memory) + 44, 4)));
         byte[] code = memory.Read(guard.Entry, 1024);
         Assert.True(code.AsSpan().IndexOf(BitConverter.GetBytes(Room(memory))) >= 0);
         Assert.Equal(-1, code.AsSpan().IndexOf(BitConverter.GetBytes(0x5AFE0004)));
+    }
+
+    [Fact]
+    public void AutoKickCarriesItsLimitAndNeedsTheCommandFilter()
+    {
+        var memory = new Memory();
+        var guard = Place(memory);
+        uint Written() => BitConverter.ToUInt32(memory.Read(Room(memory) + Flags, 4));
+        guard.SetFilters(RoomFilters.Commands | RoomFilters.AutoKick, 20);
+        Assert.Equal(9u + (20 << 8), Written());
+        guard.SetFilters(RoomFilters.Commands | RoomFilters.AutoKick, 50);
+        Assert.Equal(9u + (50 << 8), Written());
+        guard.SetFilters(RoomFilters.Kicks | RoomFilters.AutoKick, 50);
+        Assert.Equal(2u, Written());
+        guard.SetFilters(RoomFilters.Commands, 50);
+        Assert.Equal(1u, Written());
+    }
+
+    [Fact]
+    public void TheSenderCheckFollowsTheAutoKickSwitch()
+    {
+        var memory = new Memory();
+        var filters = RoomFilters.Commands;
+        using var layer = new LoadGuardLayer(_ => memory,
+            path => path == SenderCheck.Module ? SenderCheck.ModuleSha256 : LoadGuard.ModuleSha256,
+            roomFilters: () => filters, codeGuard: false, kickAfter: () => 20);
+        byte[] original = memory.Read(Memory.EngineSite, 5);
+        var context = Context();
+        memory.EngineLoaded = true;
+        layer.Step(context, [7]);
+        layer.Step(context, [7]);
+        Assert.Equal(original, memory.Read(Memory.EngineSite, 5));
+
+        filters |= RoomFilters.AutoKick;
+        memory.EngineLoaded = false; // the game loads it later than liblua.dll
+        layer.Step(context, [7]);
+        Assert.Equal(original, memory.Read(Memory.EngineSite, 5));
+        memory.EngineLoaded = true;
+        layer.Step(context, [7]);
+        uint block = memory.Executable[^1];
+        Assert.Equal(GameCode.Call(Memory.EngineSite, block), memory.Read(Memory.EngineSite, 5));
+        byte[] code = memory.Read(block, 512), senders = memory.Read(Room(memory) + 40, 4);
+        Assert.True(code.AsSpan().IndexOf(senders) >= 0);
+        Assert.True(code.AsSpan().IndexOf(BitConverter.GetBytes(Memory.EngineBase + SenderCheck.OnProcessMsg)) >= 0);
+
+        filters = RoomFilters.Commands;
+        layer.Step(context, [7]);
+        Assert.Equal(original, memory.Read(Memory.EngineSite, 5));
+        Assert.Empty(_view.Warnings);
+    }
+
+    [Fact]
+    public void AnUnknownEngineIsLeftAloneAndTheRestKeepsWorking()
+    {
+        var memory = new Memory { EngineLoaded = true };
+        using var layer = new LoadGuardLayer(_ => memory, _ => LoadGuard.ModuleSha256,
+            roomFilters: () => RoomFilters.Commands | RoomFilters.AutoKick, codeGuard: false, kickAfter: () => 20);
+        var context = Context();
+        byte[] original = memory.Read(Memory.EngineSite, 5);
+        for (int i = 0; i < 3; i++) layer.Step(context, [7]);
+        Assert.Equal(original, memory.Read(Memory.EngineSite, 5));
+        Assert.Single(_view.Warnings);
+        Report(memory, 1, "command\tworld.spawnProjectile\t1000000333\t1");
+        layer.Step(context, [7]);
+        Assert.Contains(_log, l => l.Contains("ROOM COMMAND REFUSED"));
     }
 
     [Fact]
@@ -145,6 +210,7 @@ public sealed class RoomGuardTests
         Report(memory, 6, "spam\tteamservice.notifyMember\t1000000333\t1");
         Report(memory, 7, "item\titem 15056 x999, no order\t1000000333\t1");
         Report(memory, 8, "trace\treceived chat.sendChat, by no Lua code, data x\t1000000333\t1");
+        Report(memory, 9, "autokick\tkicked, 25 refused commands\t1000000333\t1");
         filters = RoomFilters.None;
         layer.Step(context, [7]);
         Assert.Equal(0u, BitConverter.ToUInt32(memory.Read(Room(memory) + Flags, 4)));
@@ -154,6 +220,7 @@ public sealed class RoomGuardTests
         Assert.Contains("Attack ROOM COMMAND REFUSED: MULTI_MAP_TELEPORT_TOHOST, sender unknown", _log);
         Assert.Contains("Protection Room guard let a shop item through: item 15056 x999, no order, for Mini ID 1000000333", _log);
         Assert.Contains("Warning Room guard trace: received chat.sendChat, by no Lua code, data x (sender 1000000333)", _log);
+        Assert.Contains("Attack AUTO-KICK: kicked, 25 refused commands, Mini ID 1000000333", _log);
         Assert.Contains(_log, l => l.StartsWith("Warning Room guard dropped a notice: teamservice.notifyMember"));
         Assert.Empty(_view.Warnings);
     }
