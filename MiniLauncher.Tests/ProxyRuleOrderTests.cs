@@ -141,6 +141,6 @@ public sealed class ProxyRuleOrderTests
                 Encoding.ASCII.GetString(buffer, 0, n));
         }
         await send;
-        Assert.Equal([$"NET 127.0.0.1:{port} -> 127.0.0.1"], _log);
+        Assert.Equal([$"NET 127.0.0.1:{port} -> 127.0.0.1"], _log.Where(l => l.StartsWith("NET ")));
     }
 }

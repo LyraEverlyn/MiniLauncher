@@ -47,6 +47,10 @@ public sealed class DataWwwSweeperTests : IDisposable
     [InlineData("errorcodetostring.data2")]
     [InlineData("threadpool.data2")]
     [InlineData("container.data2")]
+    [InlineData("res.Developer.data2")]
+    [InlineData("res.policyAgeControl.data2")]
+    [InlineData("res.policyagecontrol.data")]
+    [InlineData("client.data2")]
     public void QuarantinesAnAutoRunLoaderOverride(string name)
     {
         string www = MakeWww();
@@ -87,6 +91,23 @@ public sealed class DataWwwSweeperTests : IDisposable
         var swept = Sweep();
         Assert.Single(swept);
         Assert.Equal(bad, swept[0]);
+    }
+
+    [Theory]
+    [InlineData("miniworddata110", "res.Developer.data2", false)]
+    [InlineData("miniworddata110", "account_def.data2", false)]
+    [InlineData("miniworddata110", "config.data2", true)]
+    [InlineData("miniworddata410", "res.Developer.data2", true)]
+    public void KeepsTheModulesTheChinaClientDownloads(string folder, string name, bool taken)
+    {
+        string dataDir = Path.Combine(_root, folder);
+        string www = Path.Combine(dataDir, "data", "www", "server", "81152");
+        Directory.CreateDirectory(www);
+        string file = Path.Combine(www, name);
+        File.WriteAllText(file, "module");
+        var swept = DataWwwSweeper.Sweep(new[] { dataDir }, Quarantine, (_, _) => { });
+        Assert.Equal(taken, swept.Contains(file));
+        Assert.Equal(!taken, File.Exists(file));
     }
 
     [Fact]
@@ -148,7 +169,9 @@ public sealed class DataWwwSweeperTests : IDisposable
     [Theory]
     [InlineData("config.data2", true)]
     [InlineData("conn.data2", false)]
-    [InlineData("foo.data2", false)]      // unknown stem, not an auto-run loader
+    [InlineData("CONN.DATA2", false)]
+    [InlineData("conn.data", true)]       // the game never writes this one, but would run it
+    [InlineData("foo.data2", true)]       // the game never writes it, so it does not belong here
     [InlineData("config.txt", false)]     // loader stem but not an executed extension
     [InlineData("anything.exe", true)]
     [InlineData("readme.txt", false)]

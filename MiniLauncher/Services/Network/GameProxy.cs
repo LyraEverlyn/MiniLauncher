@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -24,6 +25,8 @@ namespace MiniLauncher.Services
         private readonly UpstreamConnector _upstreams;
         private readonly FriendListRelay _friends;
         private readonly RequestHistory _history = new();
+        private readonly FailedRequests _failed;
+        private readonly LoadCounter _loads;
         private readonly LogSink _log;
         private readonly Action<string>? _onBlocked;
         private readonly CancellationTokenSource _cts = new();
@@ -38,6 +41,8 @@ namespace MiniLauncher.Services
             _upstreams = new UpstreamConnector(log);
             _friends = new FriendListRelay(_policy, _upstreams, Report, log);
             _log = log;
+            _failed = new FailedRequests(log);
+            _loads = new LoadCounter(log);
             _onBlocked = onBlocked;
             BlockTelemetry = blockTelemetry;
             _listener = new TcpListener(IPAddress.Loopback, 0);
@@ -181,9 +186,11 @@ namespace MiniLauncher.Services
                 return;
             }
 
+            var watch = Stopwatch.StartNew();
             var upstream = await _upstreams.ConnectAsync(host, port, _cts.Token);
             if (upstream == null)
             {
+                _failed.Add(new GameRequest($"{host}:{port}", null), "no connection", watch.Elapsed);
                 await HttpHead.WriteAsync(client, HttpHead.BadGateway);
                 return;
             }
@@ -231,13 +238,18 @@ namespace MiniLauncher.Services
                 return;
             }
 
+            var request = GameRequest.Read(host, port, target);
+            var watch = Stopwatch.StartNew();
             var upstream = await _upstreams.ConnectAsync(host, port, _cts.Token);
             if (upstream == null)
             {
+                _failed.Add(request, "no connection", watch.Elapsed);
+                _loads.Add(request, failed: true);
                 await HttpHead.WriteAsync(client, HttpHead.BadGateway);
                 return;
             }
 
+            var reply = new ReplyWatcher();
             try
             {
                 var server = upstream.GetStream();
@@ -245,13 +257,23 @@ namespace MiniLauncher.Services
                 // would NOT inspect (we read only the first request, then pump raw bytes). Without this a
                 // keep-alive could smuggle a /minilb/ or telemetry request past the filters on a second request.
                 await server.WriteAsync(HttpHead.ForceConnectionClose(head), _cts.Token);
-                await Task.WhenAny(CopyAsync(client, server), CopyAsync(server, client));
+                await Task.WhenAny(CopyAsync(client, server), CopyAsync(server, client, reply));
             }
-            finally { _upstreams.Release(upstream); }
+            finally
+            {
+                _upstreams.Release(upstream);
+                // Requests cut off because the game or the launcher is closing did not fail.
+                if (!_cts.IsCancellationRequested)
+                {
+                    string? reason = reply.Failure();
+                    if (reason != null) _failed.Add(request, reason, watch.Elapsed);
+                    _loads.Add(request, failed: reason != null);
+                }
+            }
         }
 
         // Copies one direction until it closes; the caller stops when either direction has.
-        private async Task CopyAsync(NetworkStream from, NetworkStream to)
+        private async Task CopyAsync(NetworkStream from, NetworkStream to, ReplyWatcher? watcher = null)
         {
             var buffer = new byte[16384];
             try
@@ -260,6 +282,7 @@ namespace MiniLauncher.Services
                 {
                     int read = await from.ReadAsync(buffer, _cts.Token);
                     if (read == 0) break;
+                    watcher?.Add(buffer.AsSpan(0, read));
                     await to.WriteAsync(buffer.AsMemory(0, read), _cts.Token);
                 }
             }
@@ -307,6 +330,8 @@ namespace MiniLauncher.Services
         public void Dispose()
         {
             _cts.Cancel();
+            _failed.Flush();
+            _loads.Flush();
             _listener.Stop();
             _cts.Dispose();
         }
