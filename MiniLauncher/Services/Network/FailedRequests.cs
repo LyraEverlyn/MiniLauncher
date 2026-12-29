@@ -26,7 +26,7 @@ namespace MiniLauncher.Services
                     _kinds[kind] = seen = new();
                 }
                 seen.Count++;
-                seen.Detail = $"after {took.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s{Ticket(request, now)}";
+                seen.Detail = $"after {took.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s{request.TicketAge(now)}";
                 if (seen.Told > 0 && now - seen.ToldAt < Pause) return;
                 line = Line(kind, seen, now);
             }
@@ -46,13 +46,6 @@ namespace MiniLauncher.Services
         {
             (seen.Told, seen.ToldAt) = (seen.Count, now);
             return $"REQUEST FAILED {kind}, {seen.Detail}{(seen.Count > 1 ? $", {seen.Count} times so far" : "")}";
-        }
-
-        private static string Ticket(GameRequest request, DateTimeOffset now)
-        {
-            if (request.TicketStamp is not { } stamp) return "";
-            var away = (stamp - now).Duration();
-            return $", login ticket dated {(int)away.TotalHours} h {away.Minutes} min {(stamp > now ? "from now" : "ago")}";
         }
     }
 }

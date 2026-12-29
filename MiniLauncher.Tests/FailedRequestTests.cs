@@ -74,7 +74,7 @@ public sealed class FailedRequestTests
         var failed = new FailedRequests((_, line) => log.Add(line), () => now);
         var request = new GameRequest("h:80/p act=a", now.AddMinutes(-125));
         for (int i = 0; i < 50; i++) failed.Add(request, "HTTP 200 \"fail\"", TimeSpan.FromSeconds(0.25));
-        Assert.Equal("REQUEST FAILED h:80/p act=a: HTTP 200 \"fail\", after 0.3 s, login ticket dated 2 h 5 min ago", Assert.Single(log));
+        Assert.Equal("REQUEST FAILED h:80/p act=a: HTTP 200 \"fail\", after 0.3 s, login ticket dated 2 h 5 min 0 s ago", Assert.Single(log));
         now = now.AddSeconds(11);
         failed.Add(request, "HTTP 200 \"fail\"", TimeSpan.Zero);
         Assert.EndsWith(", 51 times so far", log[1]);

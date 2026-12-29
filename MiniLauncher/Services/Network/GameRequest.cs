@@ -11,6 +11,19 @@ namespace MiniLauncher.Services
     /// game's code does not say whether it is when the ticket was made or when it runs out.</param>
     internal sealed record GameRequest(string Name, DateTimeOffset? TicketStamp)
     {
+        /// <summary>The Mini ID that asks, and the one asked about. Only for comparing and counting, never logged.</summary>
+        public string? Account { get; init; }
+        /// <inheritdoc cref="Account"/>
+        public string? Player { get; init; }
+
+        /// <summary>How long ago the ticket was dated, as the end of a log line; empty without a ticket.</summary>
+        public string TicketAge(DateTimeOffset now)
+        {
+            if (TicketStamp is not { } stamp) return "";
+            var away = (stamp - now).Duration();
+            return $", login ticket dated {(int)away.TotalHours} h {away.Minutes} min {away.Seconds} s {(stamp > now ? "from now" : "ago")}";
+        }
+
         // The game hides most queries behind base64 with its own alphabet (ns_http_sec in http.lua).
         private const string GameAlphabet = "Vg21WQ5KdRt0yNpcr9m4O3PoHaZvsLeCY8FjSwiTkUbuEBIJlAG7fqXM6xDnzh-;";
         private const int MaxPath = 100;
@@ -35,7 +48,7 @@ namespace MiniLauncher.Services
             foreach (string key in new[] { "act", "cmd" })
                 if (Value(query, key) is { Length: > 0 and <= 40 } action && action.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
                     name += $" {key}={action}";
-            return new(name, Stamp(Value(query, "s2t")));
+            return new(name, Stamp(Value(query, "s2t"))) { Account = Value(query, "uin"), Player = Value(query, "op_uin") };
         }
 
         private static string? Value(string query, string key)

@@ -26,6 +26,7 @@ namespace MiniLauncher.Services
         private readonly FriendListRelay _friends;
         private readonly RequestHistory _history = new();
         private readonly FailedRequests _failed;
+        private readonly LoadCounter _loads;
         private readonly LogSink _log;
         private readonly Action<string>? _onBlocked;
         private readonly CancellationTokenSource _cts = new();
@@ -41,6 +42,7 @@ namespace MiniLauncher.Services
             _friends = new FriendListRelay(_policy, _upstreams, Report, log);
             _log = log;
             _failed = new FailedRequests(log);
+            _loads = new LoadCounter(log);
             _onBlocked = onBlocked;
             BlockTelemetry = blockTelemetry;
             _listener = new TcpListener(IPAddress.Loopback, 0);
@@ -242,6 +244,7 @@ namespace MiniLauncher.Services
             if (upstream == null)
             {
                 _failed.Add(request, "no connection", watch.Elapsed);
+                _loads.Add(request, failed: true);
                 await HttpHead.WriteAsync(client, HttpHead.BadGateway);
                 return;
             }
@@ -260,7 +263,12 @@ namespace MiniLauncher.Services
             {
                 _upstreams.Release(upstream);
                 // Requests cut off because the game or the launcher is closing did not fail.
-                if (!_cts.IsCancellationRequested && reply.Failure() is { } reason) _failed.Add(request, reason, watch.Elapsed);
+                if (!_cts.IsCancellationRequested)
+                {
+                    string? reason = reply.Failure();
+                    if (reason != null) _failed.Add(request, reason, watch.Elapsed);
+                    _loads.Add(request, failed: reason != null);
+                }
             }
         }
 
@@ -323,6 +331,7 @@ namespace MiniLauncher.Services
         {
             _cts.Cancel();
             _failed.Flush();
+            _loads.Flush();
             _listener.Stop();
             _cts.Dispose();
         }
